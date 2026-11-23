@@ -8,7 +8,7 @@ import type { Treatment } from "@/lib/engine";
 import { SHEET_H, SHEET_W } from "@/lib/sheet";
 import type { Section } from "@/lib/summarize";
 import { chooseTypeSize, type TypeRole } from "@/lib/type";
-import { GraphicFace } from "./atoms";
+import { Motif } from "./atoms";
 import { DISPLAY, SANS, usePoster } from "./context";
 import { FittedText, VerticalText } from "./fit";
 
@@ -82,15 +82,22 @@ export function PosterLayout() {
     <div className="absolute inset-0">
       {design.graphics.map((graphic, index) => {
         const frame = frameOf(graphic, design.composition.geom);
+        if (graphic.kind === "square" || graphic.kind === "bar") {
+          return (
+            <div
+              key={`${graphic.role}-${index}`}
+              style={{ position: "absolute", ...frame, background: design.palette[graphic.fill] }}
+            />
+          );
+        }
         return (
           <div key={`${graphic.role}-${graphic.kind}-${index}`} style={{ position: "absolute", ...frame, overflow: "hidden" }}>
-            <GraphicFace
+            <Motif
               kind={graphic.kind}
               color={design.palette[graphic.fill]}
-              second={design.palette.second}
-              third={design.palette.third}
-              corner={corners[index % corners.length]}
-              vertical={frame.height > frame.width}
+              accent={design.palette.second}
+              corner={graphic.corner ?? corners[index % corners.length]}
+              style={{ width: "100%", height: "100%" }}
             />
           </div>
         );

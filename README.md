@@ -2,7 +2,7 @@
 
 Raster turns any writing into a short hierarchy and sets it as a Swiss International Style poster.
 
-Paste text. The sheet is built as a kicker, a headline, a deck, numbered sections, a pull line, and a margin. **Randomize** composes a new grid, palette, texture, and a cluster of figures, and it can choose a different edit of the same text. **New colors** deals another five-swatch harmony — analogous, complement, triad, split, or mono — without moving the grid. Headlines can stack, change scale, or pick out one word in a second ink.
+Paste text. The sheet is built as a kicker, a headline, a deck, numbered sections, a pull line, and a margin. **Randomize** composes a new grid, palette, texture, and a few shapes. When there is more than one shape, they differ in size and sit at opposite ends of the field. It can also choose a different edit of the same text. **New colors** deals another five-swatch harmony — analogous, complement, triad, split, or mono — without moving the grid. Headlines can stack, change scale, or pick out one word in a second ink.
 
 The posters follow the public discipline of the International Typographic Style: a modular grid, one grotesque, flush-left type, flat ink, primary color, and geometry that sits on the grid — circle, arc, bar, square, quarter-circle. Müller-Brockmann’s grid systems and the later Swiss poster tradition are the standard for that discipline.
 

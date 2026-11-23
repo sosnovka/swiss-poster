@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { contrast } from "./color";
 import { LAYOUTS, TYPE_PLAYS, composeDesign } from "./design";
 import { overlaps, textZones } from "./engine";
+import { spreadApart } from "./marks";
 import { paletteIsUsable } from "./palette";
 
 describe("poster system", () => {
@@ -18,43 +19,57 @@ describe("poster system", () => {
     assert.ok(accents.size >= 15);
   });
 
-  it("stacks several figures inside the shape and off the text", () => {
+  it("spaces shapes so size and position contrast", () => {
     const problems: string[] = [];
     const kinds = new Set<string>();
     const plays = new Set<string>();
-    let figures = 0;
-    let withShape = 0;
-    for (let seed = 1; seed <= 120; seed += 1) {
+    let contrasted = 0;
+    for (let seed = 1; seed <= 160; seed += 1) {
       const design = composeDesign(seed);
       plays.add(design.typePlay);
-      const { columns, rows } = design.spec;
-      const shape = design.composition.zones.shape;
+      const { columns, rows, field, shape } = {
+        ...design.spec,
+        field: design.composition.zones.field,
+        shape: design.composition.zones.shape,
+      };
       const texts = textZones(design.composition.zones);
-      if (shape) withShape += 1;
+      const figures = design.graphics.filter((graphic) => graphic.role === "figure");
+      const stage =
+        field && shape ? (field.w * field.h >= shape.w * shape.h ? field : shape) : (field ?? shape);
+      if (figures.length > 2) problems.push(`${seed} too many figures`);
+      const areas = design.graphics.map((graphic) => graphic.w * graphic.h);
+      if (design.graphics.length >= 2) {
+        const largest = Math.max(...areas);
+        const smallest = Math.min(...areas);
+        if (largest < smallest * 2.6) problems.push(`${seed} sizes too close`);
+        else contrasted += 1;
+      }
+      if (figures.length === 2 && stage && !spreadApart(figures[0], figures[1], stage)) {
+        problems.push(`${seed} figures too close`);
+      }
       for (const graphic of design.graphics) {
         kinds.add(graphic.kind);
         if (graphic.c < 0 || graphic.r < 0 || graphic.c + graphic.w > columns || graphic.r + graphic.h > rows) {
           problems.push(`${seed} out of grid`);
         }
-        if (graphic.role !== "figure") continue;
-        figures += 1;
-        if (!shape) {
-          problems.push(`${seed} figure without a shape`);
-          continue;
-        }
-        const outside =
-          graphic.c < shape.c ||
-          graphic.r < shape.r ||
-          graphic.c + graphic.w > shape.c + shape.w ||
-          graphic.r + graphic.h > shape.r + shape.h;
-        if (outside) problems.push(`${seed} figure outside the shape`);
-        if (texts.some((text) => overlaps(graphic, text))) problems.push(`${seed} figure on text`);
+        const home =
+          (field &&
+            graphic.c >= field.c &&
+            graphic.r >= field.r &&
+            graphic.c + graphic.w <= field.c + field.w &&
+            graphic.r + graphic.h <= field.r + field.h) ||
+          (shape &&
+            graphic.c >= shape.c &&
+            graphic.r >= shape.r &&
+            graphic.c + graphic.w <= shape.c + shape.w &&
+            graphic.r + graphic.h <= shape.r + shape.h);
+        if (!home) problems.push(`${seed} outside the open field`);
+        if (texts.some((text) => overlaps(graphic, text))) problems.push(`${seed} on text`);
       }
     }
     assert.deepEqual(problems, []);
-    assert.ok(kinds.size >= 8, [...kinds].join(","));
-    assert.ok(withShape > 40);
-    assert.ok(figures / withShape >= 1.5);
+    assert.ok(contrasted >= 25);
+    assert.ok(kinds.has("circle") || kinds.has("ring") || kinds.has("quarter"));
     assert.deepEqual([...plays].sort(), [...TYPE_PLAYS].sort());
   });
 
