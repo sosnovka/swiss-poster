@@ -130,41 +130,7 @@ export function composeDesign(
     format,
     margins: marginsFromScheme(scheme, format),
   });
-  let composition = buildComposition(layout, treatment, division, flipX, spec);
-  const { columns, rows } = spec;
-  if (contrast === "poster") {
-    composition = {
-      ...composition,
-      zones: {
-        ...composition.zones,
-        field: null,
-        kicker: null,
-        headline: null,
-        deck: null,
-        sections: null,
-        pull: null,
-        footer: null,
-        vertical: null,
-        shape: { c: 0, r: 0, w: columns, h: rows, bleed: ["left", "right", "top", "bottom"] },
-      },
-    };
-  } else if (contrast === "shape" && layout !== "figure") {
-    const shapeH = Math.max(2, rows - 3);
-    composition = {
-      ...composition,
-      zones: {
-        ...composition.zones,
-        field: null,
-        kicker: null,
-        deck: null,
-        sections: null,
-        pull: null,
-        vertical: null,
-        headline: { c: 0, r: shapeH, w: Math.max(2, Math.ceil(columns / 2)), h: Math.max(1, rows - shapeH - 1) },
-        shape: { c: 0, r: 0, w: columns, h: shapeH, bleed: ["left", "right", "top"] },
-      },
-    };
-  }
+  const composition = buildComposition(layout, treatment, division, flipX, spec);
   const graphics = generateGraphics(seed, composition, contrast !== "type");
 
   return {

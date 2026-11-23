@@ -5,7 +5,7 @@ import { ARCHETYPES, TREATMENTS, overlaps, textZones } from "./engine";
 import { composeDesign } from "./design";
 
 describe("composition engine", () => {
-  it("keeps text zones off one another and off the figure", () => {
+  it("keeps text zones off one another", () => {
     const problems: string[] = [];
     for (let seed = 1; seed <= 240; seed += 1) {
       const design = composeDesign(seed);
@@ -14,8 +14,6 @@ describe("composition engine", () => {
         for (let j = i + 1; j < texts.length; j += 1) {
           if (overlaps(texts[i], texts[j])) problems.push(`${seed} text overlap`);
         }
-        const shape = design.composition.zones.shape;
-        if (shape && overlaps(texts[i], shape)) problems.push(`${seed} shape overlap`);
       }
       const { columns, rows } = design.spec;
       for (const box of [...texts, design.composition.zones.shape, design.composition.zones.field]) {

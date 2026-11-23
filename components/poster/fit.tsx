@@ -122,17 +122,18 @@ export function CellText({
             position: "absolute",
             left: line.left,
             top: line.top,
-            width: line.width,
-            height: line.height,
+            width: line.crop ? geom.width - line.left : line.width,
+            height: line.flow ? "auto" : line.height,
             padding: CELL_PAD,
             boxSizing: "border-box",
-            overflow: "hidden",
-            background: paintGround ? ink.background : "transparent",
+            overflow: line.crop || line.flow ? "visible" : "hidden",
+            background: paintGround ? ink.background : line.flow ? design.palette.paper : "transparent",
             color: ink.color,
             fontFamily: family,
             fontWeight: line.weight,
             fontSize: line.font,
             lineHeight: line.leading,
+            whiteSpace: line.crop ? "nowrap" : "normal",
           }}
         >
           {line.text.split(/(\s+)/).map((word, wordIndex) =>

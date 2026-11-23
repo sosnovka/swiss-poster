@@ -327,9 +327,6 @@ export function separateText(zones: Zones): Zones {
     next[key] = box;
     placed.push(box);
   }
-  if (next.shape && textZones(next).some((item) => overlaps(item, next.shape as Zone))) {
-    next.shape = null;
-  }
   return next;
 }
 

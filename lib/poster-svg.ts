@@ -30,7 +30,7 @@ function paintZone(
     background +
     lines
       .map((line) => {
-        const innerW = line.width - CELL_PAD * 2;
+        const innerW = (line.crop ? geom.width - line.left : line.width) - CELL_PAD * 2;
         const linePx = Math.max(1, Math.floor(line.font * line.leading));
         const perLine = Math.max(1, Math.floor(innerW / (line.font * 0.85)));
         const words = line.text.split(/\s+/);
@@ -38,7 +38,7 @@ function paintZone(
         let current = "";
         for (const word of words) {
           const next = current ? `${current} ${word}` : word;
-          if (current && Array.from(next).length > perLine) {
+          if (!line.crop && current && Array.from(next).length > perLine) {
             wrapped.push(current);
             current = word;
           } else {
@@ -46,8 +46,8 @@ function paintZone(
           }
         }
         if (current) wrapped.push(current);
-        const fit = Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx));
-        const shown = wrapped.slice(0, fit);
+        const room = Math.floor((line.height - CELL_PAD * 2) / linePx);
+        const shown = line.crop || line.flow ? wrapped : wrapped.slice(0, Math.max(1, room));
         const tspans = shown
           .map((content, index) => {
             const y = line.top + CELL_PAD + line.font * 0.8 + index * linePx;

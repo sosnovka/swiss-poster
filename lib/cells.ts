@@ -18,6 +18,10 @@ export type TextBlock = {
   font: number;
   weight: number;
   leading: number;
+  /** Huge type. The block runs to the page edge; the sheet crops it. */
+  crop?: boolean;
+  /** A paragraph. It keeps its own leading and is not cut off at the row. */
+  flow?: boolean;
 };
 
 const ROLE_ORDER: TypeRole[] = ["display", "title", "text", "note"];
@@ -40,15 +44,16 @@ function leadingFor(role: TypeRole): number {
   return 1.35;
 }
 
-function chooseFont(role: TypeRole, width: number, height: number, text: string, leading: number): number {
+function chooseFont(role: TypeRole, width: number, height: number, text: string, leading: number, flow: boolean): number {
   const chars = Math.max(1, Array.from(text.replace(/\n/g, "")).length);
   const explicit = text.split("\n").length;
   for (const font of ladder(role)) {
     const line = Math.max(1, Math.floor(font * leading));
-    if (line > height) continue;
+    if (!flow && line > height) continue;
     const perLine = Math.max(1, Math.floor(width / (font * WIDTH)));
+    if (perLine < 1) continue;
     const needed = Math.max(explicit, Math.ceil(chars / perLine));
-    if (needed <= Math.floor(height / line)) return font;
+    if (flow || needed <= Math.max(1, Math.floor(height / line))) return font;
   }
   return ladder(role).at(-1) ?? 13;
 }
@@ -81,12 +86,14 @@ function makeBlock(
   const innerH = box.height - CELL_PAD * 2;
   if (innerW < 8 || innerH < 8) return null;
   const leading = leadingFor(role);
+  const flow = role === "text" || role === "note";
   return {
     ...box,
     text: clean,
-    font: chooseFont(role, innerW, innerH, clean, leading),
+    font: chooseFont(role, innerW, innerH, clean, leading, flow),
     weight,
     leading,
+    flow,
   };
 }
 
@@ -143,7 +150,7 @@ export function alignText(
   const groups = groupsFor(words, play);
   if (groups.length < 2 || zone.h < 2) {
     const block = makeBlock(zone, geom, 0, zone.h, words.join(" "), role, role === "display" || role === "title" ? 600 : 400);
-    if (block && cropLead && (role === "display" || play === "scale")) enlarge(block);
+    if (block && cropLead && (role === "display" || play === "scale")) enlarge(block, geom.width);
     return block ? [block] : [];
   }
   const rows = shareRows(zone.h, groups.length);
@@ -151,15 +158,20 @@ export function alignText(
   let cursor = 0;
   groups.forEach((group, index) => {
     const block = makeBlock(zone, geom, cursor, rows[index] ?? 1, group.text, group.role, group.weight);
-    if (block && cropLead && index === 0) enlarge(block);
+    if (block && cropLead && index === 0) enlarge(block, geom.width);
     if (block) blocks.push(block);
     cursor += rows[index] ?? 1;
   });
   return blocks;
 }
 
-/** A lead word bigger than its block, so the sheet crops it. */
-function enlarge(block: TextBlock) {
-  block.font = Math.max(block.font, Math.round(Math.max(block.height, block.width * 0.45) * 1.15));
-  block.leading = 0.9;
+/** A lead word big enough to run off the page. The sheet edge crops it, not the grid. */
+function enlarge(block: TextBlock, pageWidth: number) {
+  const word = block.text.split(/\s+/)[0] ?? block.text;
+  const chars = Math.max(1, Array.from(word).length);
+  const distance = Math.max(block.width, pageWidth - block.left);
+  block.font = Math.max(block.font, Math.round(distance / (chars * 0.48)));
+  block.leading = 0.92;
+  block.crop = true;
+  block.width = Math.max(block.width, pageWidth - block.left);
 }
