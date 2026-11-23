@@ -245,3 +245,24 @@ export function posterSvg(design: Design, copy: Hierarchy): string {
   <g id="type">${blocks.join("")}</g>
 </svg>`;
 }
+
+/** Construction grid only, same sheet size as the poster, so it can be overlaid in a vector editor. */
+export function gridSvg(design: Design): string {
+  const geom = design.composition.geom;
+  const { margins, columns, rows } = geom.spec;
+  const color = "#E30613";
+  const cells = Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: columns }, (_, column) => {
+      const x = geom.colX[column] ?? 0;
+      const y = geom.rowY[row] ?? 0;
+      return `<rect x="${num(x)}" y="${num(y)}" width="${num(geom.colW)}" height="${num(geom.rowH)}" />`;
+    }).join(""),
+  ).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${geom.width}" height="${geom.height}" viewBox="0 0 ${geom.width} ${geom.height}">
+  <g id="grid" fill="none" stroke="${color}" stroke-width="1">
+    <rect x="${num(margins.left)}" y="${num(margins.top)}" width="${num(geom.innerW)}" height="${num(geom.innerH)}" stroke-width="1.5" />
+    ${cells}
+  </g>
+</svg>`;
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { composeDesign } from "./design";
-import { posterSvg } from "./poster-svg";
+import { gridSvg, posterSvg } from "./poster-svg";
 import { structureText } from "./summarize";
 
 describe("svg export", () => {
@@ -17,6 +17,15 @@ describe("svg export", () => {
     assert.match(svg, /id="figures"/);
   });
 
+  it("writes the construction grid as its own sheet", () => {
+    const design = composeDesign(7, undefined, 0, "square");
+    const svg = gridSvg(design);
+    const { columns, rows } = design.spec;
+    assert.match(svg, /viewBox="0 0 720 720"/);
+    assert.match(svg, /id="grid"/);
+    assert.equal((svg.match(/<rect /g) ?? []).length, columns * rows + 1);
+    assert.doesNotMatch(svg, /<text /);
+  });
   it("uses the landscape sheet", () => {
     const design = composeDesign(4, undefined, 0, "landscape");
     assert.equal(design.composition.geom.width, 1018);

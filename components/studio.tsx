@@ -21,7 +21,7 @@ import {
   type GridSpec,
   type MarginScheme,
 } from "@/lib/grid";
-import { posterSvg } from "@/lib/poster-svg";
+import { gridSvg, posterSvg } from "@/lib/poster-svg";
 import { FORMATS, isSheetFormat, type SheetFormat } from "@/lib/sheet";
 import { SAMPLES } from "@/lib/samples";
 import { measure, structureText } from "@/lib/summarize";
@@ -257,17 +257,22 @@ export function Studio() {
   function saveSvg() {
     setExportError("");
     try {
-      const svg = posterSvg(design, copy);
-      const blob = new Blob([svg], { type: "image/svg+xml" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `raster-${design.job.toLowerCase()}.svg`;
-      link.click();
-      URL.revokeObjectURL(url);
+      const job = design.job.toLowerCase();
+      downloadSvg(posterSvg(design, copy), `raster-${job}.svg`);
+      window.setTimeout(() => downloadSvg(gridSvg(design), `raster-${job}-grid.svg`), 250);
     } catch {
       setExportError("The SVG could not be written.");
     }
+  }
+
+  function downloadSvg(svg: string, filename: string) {
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const control =
