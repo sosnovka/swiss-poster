@@ -113,35 +113,24 @@ export function CellText({
   if (!lines.length) return null;
   return (
     <>
-      {paintGround ? (
-        <div
-          style={{
-            position: "absolute",
-            left,
-            top,
-            width,
-            height,
-            background: ink.background,
-          }}
-        />
-      ) : null}
       {lines.map((line, index) => (
         <div
           key={`${line.top}-${index}`}
           style={{
             position: "absolute",
-            left: line.left - CELL_PAD,
-            top: line.top - CELL_PAD,
-            width: line.width + CELL_PAD * 2,
-            height: geom.rowH,
+            left: line.left,
+            top: line.top,
+            width: line.width,
+            height: line.height,
             padding: CELL_PAD,
             boxSizing: "border-box",
             overflow: "hidden",
+            background: paintGround ? ink.background : "transparent",
             color: ink.color,
             fontFamily: family,
             fontWeight: line.weight,
             fontSize: line.font,
-            lineHeight: `${Math.max(1, Math.floor(line.font * 1.15))}px`,
+            lineHeight: line.leading,
           }}
         >
           {line.text.split(/(\s+)/).map((word, wordIndex) =>

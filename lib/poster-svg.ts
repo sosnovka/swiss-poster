@@ -30,8 +30,31 @@ function paintZone(
     background +
     lines
       .map((line) => {
-        const y = line.top + line.font * 0.8;
-        return `<text x="${num(line.left)}" y="${num(y)}" font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${xml(line.text)}</text>`;
+        const innerW = line.width - CELL_PAD * 2;
+        const linePx = Math.max(1, Math.floor(line.font * line.leading));
+        const perLine = Math.max(1, Math.floor(innerW / (line.font * 0.85)));
+        const words = line.text.split(/\s+/);
+        const wrapped: string[] = [];
+        let current = "";
+        for (const word of words) {
+          const next = current ? `${current} ${word}` : word;
+          if (current && Array.from(next).length > perLine) {
+            wrapped.push(current);
+            current = word;
+          } else {
+            current = next;
+          }
+        }
+        if (current) wrapped.push(current);
+        const fit = Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx));
+        const shown = wrapped.slice(0, fit);
+        const tspans = shown
+          .map((content, index) => {
+            const y = line.top + CELL_PAD + line.font * 0.8 + index * linePx;
+            return `<tspan x="${num(line.left + CELL_PAD)}" y="${num(y)}">${xml(content)}</tspan>`;
+          })
+          .join("");
+        return `<text font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
       })
       .join("")
   );
