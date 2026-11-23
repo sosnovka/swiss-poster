@@ -23,6 +23,12 @@ import { measure, structureText } from "@/lib/summarize";
 import { showHeading, showHeadline, showKicker } from "@/lib/type";
 import { cn } from "@/lib/utils";
 
+type Snapshot = {
+  text: string;
+  seed: number;
+  grid: Partial<GridSpec> | null;
+};
+
 const TEXT_KEY = "raster-draft";
 const SEED_KEY = "raster-seed";
 
@@ -86,13 +92,38 @@ export function Studio() {
   const [gridOverride, setGridOverride] = useState<Partial<GridSpec> | null>(null);
   const [saving, setSaving] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [canUndo, setCanUndo] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const past = useRef<Snapshot[]>([]);
+  const editing = useRef(false);
+
+  const remember = useCallback(() => {
+    past.current.push({
+      text: readText(),
+      seed: readCurrentSeed(),
+      grid: gridOverride,
+    });
+    if (past.current.length > 40) past.current.shift();
+    setCanUndo(true);
+  }, [gridOverride]);
+
+  const undo = useCallback(() => {
+    const previous = past.current.pop();
+    setCanUndo(past.current.length > 0);
+    if (!previous) return;
+    editing.current = false;
+    setGridOverride(previous.grid);
+    writeText(previous.text);
+    writeSeed(previous.seed);
+  }, []);
 
   const randomize = useCallback(() => {
     setExportError("");
+    remember();
+    editing.current = false;
     setGridOverride(null);
     writeSeed(randomSeed());
-  }, []);
+  }, [remember]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -107,10 +138,14 @@ export function Studio() {
         event.preventDefault();
         randomize();
       }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [randomize]);
+  }, [randomize, undo]);
 
   const copy = useMemo(() => structureText(draft, seed), [draft, seed]);
   const design = useMemo(
@@ -170,6 +205,9 @@ export function Studio() {
               Randomize
               <span className="ml-auto text-[11px] opacity-70">R</span>
             </Button>
+            <Button type="button" variant="outline" className={control} onClick={undo} disabled={!canUndo}>
+              Undo
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -185,7 +223,16 @@ export function Studio() {
             <Button type="button" variant="outline" className={control} onClick={() => window.print()}>
               Print
             </Button>
-            <Button type="button" variant="outline" className={control} onClick={() => writeText("")}>
+            <Button
+              type="button"
+              variant="outline"
+              className={control}
+              onClick={() => {
+                remember();
+                editing.current = false;
+                writeText("");
+              }}
+            >
               Clear
             </Button>
           </div>
@@ -207,7 +254,16 @@ export function Studio() {
             <Textarea
               id="source"
               value={draft}
-              onChange={(event) => writeText(event.target.value)}
+              onChange={(event) => {
+                if (!editing.current) {
+                  remember();
+                  editing.current = true;
+                }
+                writeText(event.target.value);
+              }}
+              onBlur={() => {
+                editing.current = false;
+              }}
               rows={8}
               placeholder="A paragraph, a set of notes, a list, or a rough thought."
               className="min-h-44 rounded-none border-[#161616] bg-[#F7F4EC] px-3 py-3 text-[15px] leading-relaxed text-[#161616] placeholder:text-[#8a8478]"
@@ -231,6 +287,8 @@ export function Studio() {
                   variant="outline"
                   className={cn(control, "h-9 px-3")}
                   onClick={() => {
+                    remember();
+                    editing.current = false;
                     setGridOverride(null);
                     writeText(sample.text);
                     writeSeed(randomSeed());
@@ -276,25 +334,37 @@ export function Studio() {
                 label="Columns"
                 value={design.spec.columns}
                 options={COLUMN_OPTIONS}
-                onPick={(columns) => setGridOverride({ ...design.spec, columns })}
+                onPick={(columns) => {
+                  remember();
+                  setGridOverride({ ...design.spec, columns });
+                }}
               />
               <Choice
                 label="Rows"
                 value={design.spec.rows}
                 options={ROW_OPTIONS}
-                onPick={(rows) => setGridOverride({ ...design.spec, rows })}
+                onPick={(rows) => {
+                  remember();
+                  setGridOverride({ ...design.spec, rows });
+                }}
               />
               <Choice
                 label="Gap"
                 value={design.spec.gutter}
                 options={GUTTER_OPTIONS}
-                onPick={(gutter) => setGridOverride({ ...design.spec, gutter })}
+                onPick={(gutter) => {
+                  remember();
+                  setGridOverride({ ...design.spec, gutter });
+                }}
               />
               <Choice
                 label="Margin"
                 value={design.spec.margin}
                 options={MARGIN_OPTIONS}
-                onPick={(margin) => setGridOverride({ ...design.spec, margin })}
+                onPick={(margin) => {
+                  remember();
+                  setGridOverride({ ...design.spec, margin });
+                }}
               />
             </div>
             <p className="mt-2 text-[12px] text-[#5c564c]">{design.grid}</p>

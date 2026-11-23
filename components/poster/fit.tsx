@@ -1,17 +1,18 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { chooseTypeSize, TYPE_ROLES, type TypeRole } from "@/lib/type";
 
 /**
  * Size the type so an exact number of line boxes fits in the field.
  * The clip, when there is one, falls between lines rather than through a letter.
+ * Sizes come only from the role's steps.
  */
 export function FittedText({
   text,
   width,
   height,
-  max,
-  min,
+  role,
   leading = 1.25,
   weight = 400,
   family,
@@ -20,23 +21,14 @@ export function FittedText({
   text: string;
   width: number;
   height: number;
-  max: number;
-  min: number;
+  role: TypeRole;
   leading?: number;
   weight?: number;
   family: string;
   color?: string;
 }) {
   if (!text || width < 8 || height < 8) return null;
-  let font = max;
-  while (font > min) {
-    const line = Math.max(1, Math.floor(font * leading));
-    const perLine = Math.max(1, Math.floor(width / (font * 0.62)));
-    const needed = Math.ceil(Array.from(text).length / perLine);
-    const fit = Math.max(1, Math.floor(height / line));
-    if (needed <= fit) break;
-    font -= 1;
-  }
+  const font = chooseTypeSize(role, width, height, text, leading);
   const line = Math.max(1, Math.floor(font * leading));
   const fit = Math.max(1, Math.floor(height / line));
   const style: CSSProperties = {
@@ -69,17 +61,20 @@ export function VerticalText({
   weight?: number;
 }) {
   if (!text || width < 8 || height < 8) return null;
-  let font = Math.min(64, Math.floor(width / 1.4));
-  const min = 14;
-  while (font > min && Array.from(text).length * font * 1.2 > height) font -= 1;
+  const steps = [...TYPE_ROLES.display, ...TYPE_ROLES.title].sort((left, right) => right - left);
+  let font = steps.find((step) => step <= width / 1.4) ?? TYPE_ROLES.text[0];
+  while (font > TYPE_ROLES.text[0] && Array.from(text).length * font * 1.2 > height) {
+    const smaller = steps.find((step) => step < font);
+    if (!smaller) break;
+    font = smaller;
+  }
   if (Array.from(text).length * font * 1.2 > height) {
     return (
       <FittedText
         text={text}
         width={width}
         height={height}
-        max={28}
-        min={13}
+        role="text"
         leading={1.2}
         weight={weight}
         family={family}

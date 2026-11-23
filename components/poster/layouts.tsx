@@ -88,7 +88,7 @@ export function PosterLayout() {
       ) : null}
       <TextField zone={zones.kicker}>
         {({ width, height, color }) => (
-          <FittedText text={copy.kicker} width={width} height={height} max={18} min={13} leading={1.3} weight={500} family={SANS} color={color} />
+          <FittedText text={copy.kicker} width={width} height={height} role="note" leading={1.3} weight={500} family={SANS} color={color} />
         )}
       </TextField>
       <TextField zone={zones.vertical}>
@@ -98,18 +98,18 @@ export function PosterLayout() {
       </TextField>
       <TextField zone={zones.headline}>
         {({ width, height, color }) => (
-          <FittedText text={copy.headline} width={width} height={height} max={92} min={22} leading={1.15} weight={600} family={DISPLAY} color={color} />
+          <FittedText text={copy.headline} width={width} height={height} role="display" leading={1.15} weight={600} family={DISPLAY} color={color} />
         )}
       </TextField>
       <TextField zone={zones.deck}>
         {({ width, height, color }) => (
-          <FittedText text={copy.deck} width={width} height={height} max={20} min={13} leading={1.3} weight={400} family={SANS} color={color} />
+          <FittedText text={copy.deck} width={width} height={height} role="text" leading={1.3} weight={400} family={SANS} color={color} />
         )}
       </TextField>
       <Sections zone={zones.sections} />
       <TextField zone={zones.pull}>
         {({ width, height, color }) => (
-          <FittedText text={copy.pull} width={width} height={height} max={32} min={16} leading={1.2} weight={500} family={DISPLAY} color={color} />
+          <FittedText text={copy.pull} width={width} height={height} role="title" leading={1.2} weight={500} family={DISPLAY} color={color} />
         )}
       </TextField>
       <TextField zone={zones.footer}>
@@ -118,8 +118,7 @@ export function PosterLayout() {
             text={footerLine()}
             width={width}
             height={height}
-            max={13}
-            min={10}
+            role="note"
             leading={1.3}
             weight={400}
             family={SANS}
@@ -149,7 +148,7 @@ function Sections({ zone }: { zone: Zone | null }) {
     return (
       <TextField zone={zone}>
         {({ width, height, color }) => (
-          <FittedText text={text} width={width} height={height} max={treatment === "captions" ? 14 : 18} min={12} leading={1.35} family={SANS} color={color} />
+          <FittedText text={text} width={width} height={height} role={treatment === "captions" ? "note" : "text"} leading={1.35} family={SANS} color={color} />
         )}
       </TextField>
     );
@@ -191,7 +190,7 @@ function Sections({ zone }: { zone: Zone | null }) {
             {labelW > 0 ? (
               <TextField zone={{ c: zone.c, r: piece.r, w: 1, h: 1, tone: zone.tone }}>
                 {({ width, height, color }) => (
-                  <FittedText text={parts[index].n} width={width} height={height} max={16} min={12} leading={1.2} weight={500} family={SANS} color={color} />
+                  <FittedText text={parts[index].n} width={width} height={height} role="note" leading={1.2} weight={500} family={SANS} color={color} />
                 )}
               </TextField>
             ) : null}
@@ -234,7 +233,7 @@ function SectionPiece({
     return (
       <TextField zone={zone}>
         {({ width, height, color }) => (
-          <FittedText text={section.heading} width={width} height={height} max={16} min={12} leading={1.25} weight={500} family={SANS} color={color} />
+          <FittedText text={section.heading} width={width} height={height} role="title" leading={1.25} weight={500} family={SANS} color={color} />
         )}
       </TextField>
     );
@@ -244,12 +243,12 @@ function SectionPiece({
     <>
       <TextField zone={{ ...zone, h: headH }}>
         {({ width, height, color }) => (
-          <FittedText text={section.heading} width={width} height={height} max={22} min={13} leading={1.2} weight={600} family={SANS} color={color} />
+          <FittedText text={section.heading} width={width} height={height} role="title" leading={1.2} weight={600} family={SANS} color={color} />
         )}
       </TextField>
       <TextField zone={{ ...zone, r: zone.r + headH, h: Math.max(1, zone.h - headH) }}>
         {({ width, height, color }) => (
-          <FittedText text={section.body} width={width} height={height} max={16} min={12} leading={1.35} family={SANS} color={color} />
+          <FittedText text={section.body} width={width} height={height} role="text" leading={1.35} family={SANS} color={color} />
         )}
       </TextField>
     </>
