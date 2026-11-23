@@ -44,7 +44,6 @@ export function PosterFrame({
         style={{
           width: width * scale,
           height: height * scale,
-          boxShadow: "10px 10px 0 #161616",
         }}
       >
         <div
