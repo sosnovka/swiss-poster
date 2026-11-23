@@ -124,7 +124,7 @@ export function Construction() {
   return (
     <svg
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-0"
+      className="pointer-events-none absolute inset-0 z-[4]"
       width={geom.width}
       height={geom.height}
       viewBox={`0 0 ${geom.width} ${geom.height}`}
@@ -141,7 +141,7 @@ export function Construction() {
             fill="none"
             stroke={color}
             strokeWidth="1"
-            strokeOpacity="0.45"
+            strokeOpacity="0.85"
           />
         )),
       )}
