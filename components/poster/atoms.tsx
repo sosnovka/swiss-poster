@@ -2,6 +2,7 @@
 
 import { useId, type CSSProperties } from "react";
 import type { ShapeKind } from "@/lib/design";
+import type { MarkKind } from "@/lib/marks";
 import { usePoster } from "./context";
 
 const FIBER = `url("data:image/svg+xml;utf8,${encodeURIComponent(
@@ -82,6 +83,78 @@ export function Motif({
   );
 }
 
+export function GraphicFace({
+  kind,
+  color,
+  second,
+  third,
+  corner = "bl",
+  vertical = false,
+}: {
+  kind: MarkKind;
+  color: string;
+  second: string;
+  third: string;
+  corner?: Corner;
+  vertical?: boolean;
+}) {
+  if (kind === "disks") {
+    const spots = [
+      { left: "0%", top: "6%", size: "78%", fill: color },
+      { left: "34%", top: "22%", size: "62%", fill: second },
+      { left: "12%", top: "42%", size: "48%", fill: third },
+    ];
+    return (
+      <div aria-hidden className="relative h-full w-full">
+        {spots.map((spot) => (
+          <div
+            key={`${spot.left}-${spot.fill}`}
+            style={{
+              position: "absolute",
+              left: spot.left,
+              top: spot.top,
+              width: spot.size,
+              height: spot.size,
+              borderRadius: "50%",
+              background: spot.fill,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+  if (kind === "stripes") {
+    return (
+      <div
+        aria-hidden
+        className="h-full w-full"
+        style={{
+          backgroundImage: `repeating-linear-gradient(${vertical ? "180deg" : "90deg"}, ${color} 0 16px, ${second} 16px 32px)`,
+        }}
+      />
+    );
+  }
+  if (kind === "blocks") {
+    return (
+      <div aria-hidden className="relative h-full w-full" style={{ background: second }}>
+        <div style={{ position: "absolute", left: 0, top: 0, width: "58%", height: "70%", background: color }} />
+        <div
+          style={{
+            position: "absolute",
+            right: "-10%",
+            bottom: "-18%",
+            width: "68%",
+            aspectRatio: "1",
+            borderRadius: "50%",
+            background: third,
+          }}
+        />
+      </div>
+    );
+  }
+  return <Motif kind={kind} color={color} accent={second} corner={corner} style={{ width: "100%", height: "100%" }} />;
+}
+
 function quarterPath(corner: Corner): string {
   switch (corner) {
     case "tl":
@@ -124,7 +197,7 @@ export function Construction() {
   return (
     <svg
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-[3]"
+      className="pointer-events-none absolute inset-0 z-0"
       width="720"
       height="1018"
       viewBox="0 0 720 1018"

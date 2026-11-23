@@ -1,11 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { contrast } from "@/lib/color";
+import type { Palette } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
 import type { Treatment } from "@/lib/engine";
 import { SHEET_H, SHEET_W } from "@/lib/sheet";
 import type { Section } from "@/lib/summarize";
-import { Motif } from "./atoms";
+import { chooseTypeSize, type TypeRole } from "@/lib/type";
+import { GraphicFace } from "./atoms";
 import { DISPLAY, SANS, usePoster } from "./context";
 import { FittedText, VerticalText } from "./fit";
 
@@ -45,7 +48,7 @@ function TextField({
   children,
 }: {
   zone: Zone | null;
-  children: (box: { width: number; height: number; color: string }) => ReactNode;
+  children: (box: { width: number; height: number; color: string; background: string }) => ReactNode;
 }) {
   const { design } = usePoster();
   if (!zone) return null;
@@ -66,7 +69,7 @@ function TextField({
         boxSizing: "border-box",
       }}
     >
-      {children({ width, height, color: ink.color })}
+      {children({ width, height, color: ink.color, background: ink.background })}
     </div>
   );
 }
@@ -74,18 +77,24 @@ function TextField({
 export function PosterLayout() {
   const { design, copy } = usePoster();
   const { zones } = design.composition;
-  const { palette, shape } = design;
-  const shapeTone = zones.field ? palette.onAccent : palette.accent;
+  const corners = ["bl", "tr", "tl", "br"] as const;
   return (
     <div className="absolute inset-0">
-      {zones.field ? (
-        <div style={{ position: "absolute", ...frameOf(zones.field, design.composition.geom), background: palette.accent }} />
-      ) : null}
-      {zones.shape ? (
-        <div style={{ position: "absolute", ...frameOf(zones.shape, design.composition.geom), overflow: "hidden" }}>
-          <Motif kind={shape} color={shapeTone} accent={palette.second} style={{ width: "100%", height: "100%" }} />
-        </div>
-      ) : null}
+      {design.graphics.map((graphic, index) => {
+        const frame = frameOf(graphic, design.composition.geom);
+        return (
+          <div key={`${graphic.role}-${graphic.kind}-${index}`} style={{ position: "absolute", ...frame, overflow: "hidden" }}>
+            <GraphicFace
+              kind={graphic.kind}
+              color={design.palette[graphic.fill]}
+              second={design.palette.second}
+              third={design.palette.third}
+              corner={corners[index % corners.length]}
+              vertical={frame.height > frame.width}
+            />
+          </div>
+        );
+      })}
       <TextField zone={zones.kicker}>
         {({ width, height, color }) => (
           <FittedText text={copy.kicker} width={width} height={height} role="note" leading={1.3} weight={500} family={SANS} color={color} />
@@ -97,8 +106,8 @@ export function PosterLayout() {
         )}
       </TextField>
       <TextField zone={zones.headline}>
-        {({ width, height, color }) => (
-          <FittedText text={copy.headline} width={width} height={height} role="display" leading={1.15} weight={600} family={DISPLAY} color={color} />
+        {({ width, height, color, background }) => (
+          <HeadlinePlay text={copy.headline} width={width} height={height} color={color} background={background} />
         )}
       </TextField>
       <TextField zone={zones.deck}>
@@ -133,6 +142,153 @@ export function PosterLayout() {
     const count = copy.mode === "empty" ? "Specimen" : `${copy.words} ${copy.unit}`;
     return [design.job, design.layoutName, design.division, count].filter(Boolean).join("  ·  ");
   }
+}
+
+function lineFits(role: TypeRole, width: number, height: number, text: string): boolean {
+  if (!text || width < 8 || height < 8) return false;
+  const font = chooseTypeSize(role, width, height, text, 1.15);
+  const line = Math.floor(font * 1.15);
+  if (line > height) return false;
+  const perLine = Math.max(1, Math.floor(width / (font * 0.62)));
+  const needed = Math.ceil(Array.from(text).length / perLine);
+  return needed <= Math.floor(height / line);
+}
+
+function roleThatFits(width: number, height: number, text: string, preferred: TypeRole): TypeRole | null {
+  const order: TypeRole[] = preferred === "display" ? ["display", "title", "text"] : ["title", "text", "note"];
+  return order.find((role) => lineFits(role, width, height, text)) ?? null;
+}
+
+function spotInk(background: string, palette: Palette, base: string): string {
+  for (const candidate of [palette.accent, palette.second, palette.third, palette.ink, palette.paper]) {
+    if (candidate.toUpperCase() === base.toUpperCase()) continue;
+    if (contrast(candidate, background) >= 4.5) return candidate;
+  }
+  return base;
+}
+
+function stackLines(words: string[]): string[] {
+  if (words.length <= 4) return words;
+  const count = words.length > 9 ? 4 : 3;
+  const base = Math.floor(words.length / count);
+  let extra = words.length % count;
+  const lines: string[] = [];
+  let index = 0;
+  for (let line = 0; line < count; line += 1) {
+    const take = base + (extra > 0 ? 1 : 0);
+    if (extra > 0) extra -= 1;
+    lines.push(words.slice(index, index + take).join(" "));
+    index += take;
+  }
+  return lines.filter(Boolean);
+}
+
+function spotAt(words: string[], seed: number): number {
+  const candidates = words
+    .map((word, index) => ({ index, letters: word.replace(/[^\p{L}\p{N}]/gu, "").length }))
+    .filter((item) => item.index > 0 && item.letters >= 4)
+    .sort((left, right) => right.letters - left.letters || left.index - right.index);
+  if (!candidates.length) return Math.max(0, words.length - 1);
+  const pool = candidates.slice(0, Math.max(1, Math.ceil(candidates.length / 2)));
+  return pool[seed % pool.length]?.index ?? words.length - 1;
+}
+
+function HeadlinePlay({
+  text,
+  width,
+  height,
+  color,
+  background,
+}: {
+  text: string;
+  width: number;
+  height: number;
+  color: string;
+  background: string;
+}) {
+  const { design } = usePoster();
+  const words = text.split(/\s+/).filter(Boolean);
+  const play = design.typePlay;
+
+  if (play === "spot" && words.length > 1 && lineFits("display", width, height, text)) {
+    const font = chooseTypeSize("display", width, height, text, 1.15);
+    const line = Math.max(1, Math.floor(font * 1.15));
+    const fit = Math.max(1, Math.floor(height / line));
+    const spot = spotAt(words, design.seed);
+    const spotColor = spotInk(background, design.palette, color);
+    return (
+      <p
+        style={{
+          fontFamily: DISPLAY,
+          fontWeight: 600,
+          fontSize: font,
+          lineHeight: `${line}px`,
+          height: fit * line,
+          overflow: "hidden",
+          color,
+          margin: 0,
+        }}
+      >
+        {words.map((word, index) => (
+          <span key={`${word}-${index}`} style={{ color: index === spot ? spotColor : color }}>
+            {word}
+            {index < words.length - 1 ? " " : ""}
+          </span>
+        ))}
+      </p>
+    );
+  }
+
+  if (play === "scale" && words.length > 1) {
+    const leadH = Math.max(1, Math.floor(height * 0.62));
+    const restH = height - leadH;
+    const lead = words[0] ?? "";
+    const rest = words.slice(1).join(" ");
+    const leadRole = roleThatFits(width, leadH, lead, "display");
+    const restRole = roleThatFits(width, restH, rest, "title");
+    if (leadRole && restRole) {
+      return (
+        <div>
+          <div style={{ height: leadH, overflow: "hidden" }}>
+            <FittedText text={lead} width={width} height={leadH} role={leadRole} leading={1.15} weight={600} family={DISPLAY} color={color} />
+          </div>
+          <div style={{ height: restH, overflow: "hidden" }}>
+            <FittedText text={rest} width={width} height={restH} role={restRole} leading={1.2} weight={500} family={DISPLAY} color={color} />
+          </div>
+        </div>
+      );
+    }
+  }
+
+  if (play === "stack" && words.length > 1) {
+    const lines = stackLines(words);
+    const base = Math.floor(height / lines.length);
+    const extra = height - base * lines.length;
+    const slices = lines.map((word, index) => ({ word, height: base + (index < extra ? 1 : 0) }));
+    const roles = slices.map((slice, index) => roleThatFits(width, slice.height, slice.word, index === 0 ? "display" : "title"));
+    if (roles.every((role) => role !== null)) {
+      return (
+        <div>
+          {slices.map((slice, index) => (
+            <div key={`${slice.word}-${index}`} style={{ height: slice.height, overflow: "hidden" }}>
+              <FittedText
+                text={slice.word}
+                width={width}
+                height={slice.height}
+                role={roles[index] as TypeRole}
+                leading={1.15}
+                weight={index === 0 ? 600 : 500}
+                family={DISPLAY}
+                color={color}
+              />
+            </div>
+          ))}
+        </div>
+      );
+    }
+  }
+
+  return <FittedText text={text} width={width} height={height} role="display" leading={1.15} weight={600} family={DISPLAY} color={color} />;
 }
 
 function Sections({ zone }: { zone: Zone | null }) {

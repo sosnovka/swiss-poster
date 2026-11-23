@@ -8,9 +8,10 @@ import { PosterFrame } from "@/components/poster/sheet";
 import {
   composeDesign,
   DEFAULT_SEED,
-  shapeName,
   textureName,
+  typePlayName,
 } from "@/lib/design";
+import { graphicSummary } from "@/lib/marks";
 import {
   COLUMN_OPTIONS,
   GUTTER_OPTIONS,
@@ -29,10 +30,12 @@ type Snapshot = {
   text: string;
   seed: number;
   grid: Partial<GridSpec> | null;
+  ink: number;
 };
 
 const TEXT_KEY = "raster-draft";
 const SEED_KEY = "raster-seed";
+const INK_KEY = "raster-ink";
 
 function randomSeed(): number {
   const buffer = new Uint32Array(1);
@@ -87,9 +90,37 @@ function writeSeed(next: number) {
   emit();
 }
 
+function readInk(): number {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("ink");
+    if (fromUrl && /^\d+$/.test(fromUrl)) {
+      const ink = Number(fromUrl);
+      if (Number.isSafeInteger(ink)) return ink;
+    }
+    if (params.get("seed")) return 0;
+    const stored = localStorage.getItem(INK_KEY);
+    if (stored && /^\d+$/.test(stored)) return Number(stored);
+  } catch {
+    return 0;
+  }
+  return 0;
+}
+
+function writeInk(next: number) {
+  const ink = Math.max(0, next);
+  localStorage.setItem(INK_KEY, String(ink));
+  const url = new URL(window.location.href);
+  if (ink === 0) url.searchParams.delete("ink");
+  else url.searchParams.set("ink", String(ink));
+  window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
+  emit();
+}
+
 export function Studio() {
   const draft = useSyncExternalStore(subscribe, readText, () => "");
   const seed = useSyncExternalStore(subscribe, readCurrentSeed, () => DEFAULT_SEED);
+  const ink = useSyncExternalStore(subscribe, readInk, () => 0);
   const [revealGrid, setRevealGrid] = useState(false);
   const [gridOverride, setGridOverride] = useState<Partial<GridSpec> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -104,6 +135,7 @@ export function Studio() {
       text: readText(),
       seed: readCurrentSeed(),
       grid: gridOverride,
+      ink: readInk(),
     });
     if (past.current.length > 40) past.current.shift();
     setCanUndo(true);
@@ -117,6 +149,7 @@ export function Studio() {
     setGridOverride(previous.grid);
     writeText(previous.text);
     writeSeed(previous.seed);
+    writeInk(previous.ink);
   }, []);
 
   const randomize = useCallback(() => {
@@ -125,6 +158,12 @@ export function Studio() {
     editing.current = false;
     setGridOverride(null);
     writeSeed(randomSeed());
+    writeInk(0);
+  }, [remember]);
+
+  const recolor = useCallback(() => {
+    remember();
+    writeInk(readInk() + 1);
   }, [remember]);
 
   useEffect(() => {
@@ -140,6 +179,10 @@ export function Studio() {
         event.preventDefault();
         randomize();
       }
+      if (event.key === " " && event.target === document.body) {
+        event.preventDefault();
+        recolor();
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
         event.preventDefault();
         undo();
@@ -147,12 +190,12 @@ export function Studio() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [randomize, undo]);
+  }, [randomize, undo, recolor]);
 
   const copy = useMemo(() => structureText(draft, seed), [draft, seed]);
   const design = useMemo(
-    () => composeDesign(seed, gridOverride ?? undefined),
-    [seed, gridOverride],
+    () => composeDesign(seed, gridOverride ?? undefined, ink),
+    [seed, gridOverride, ink],
   );
   const counted = measure(draft);
 
@@ -238,6 +281,25 @@ export function Studio() {
               Clear
             </Button>
           </div>
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[13px] font-medium">Palette</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-8 rounded-none border-[#161616] bg-[#F4F1EA] px-2 text-[13px]"
+                onClick={recolor}
+              >
+                New colors
+              </Button>
+            </div>
+            <div className="mt-2 flex gap-1" role="img" aria-label={design.palette.name}>
+              {design.palette.swatches.map((swatch, index) => (
+                <span key={`${swatch}-${index}`} className="h-8 flex-1 border border-[#161616]" style={{ background: swatch }} />
+              ))}
+            </div>
+            <p className="mt-2 text-[12px] text-[#5c564c]">{design.palette.name}</p>
+          </div>
           {exportError ? (
             <p role="alert" className="text-[13px] leading-snug">
               {exportError}
@@ -294,6 +356,7 @@ export function Studio() {
                     setGridOverride(null);
                     writeText(sample.text);
                     writeSeed(randomSeed());
+                    writeInk(0);
                   }}
                 >
                   {sample.label}
@@ -388,21 +451,16 @@ export function Studio() {
           </section>
 
           <section aria-label="System">
-            <h2 className="mt-2 text-[13px] font-medium">Ink</h2>
-            <div className="mt-3 flex gap-1" aria-hidden>
-              {[design.palette.paper, design.palette.ink, design.palette.accent, design.palette.second].map(
-                (swatch, index) => (
-                  <span key={`${swatch}-${index}`} className="h-7 w-7 border border-[#161616]" style={{ background: swatch }} />
-                ),
-              )}
-            </div>
+            <h2 className="text-[13px] font-medium">Sheet</h2>
             <dl className="mt-3 grid grid-cols-[88px_1fr] gap-y-1 text-[13px]">
               <dt className="text-[#5c564c]">Layout</dt>
               <dd>{design.layoutName}</dd>
               <dt className="text-[#5c564c]">Ink</dt>
               <dd>{design.palette.name}</dd>
-              <dt className="text-[#5c564c]">Shape</dt>
-              <dd>{shapeName(design.shape)}</dd>
+              <dt className="text-[#5c564c]">Figures</dt>
+              <dd>{graphicSummary(design.graphics) || "Type"}</dd>
+              <dt className="text-[#5c564c]">Type</dt>
+              <dd>{typePlayName(design.typePlay)}</dd>
               <dt className="text-[#5c564c]">Texture</dt>
               <dd>{textureName(design.texture)}</dd>
               <dt className="text-[#5c564c]">Setting</dt>
