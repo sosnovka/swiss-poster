@@ -76,7 +76,7 @@ export type Composition = {
   label: string;
 };
 
-const MARGIN_RATIOS = [1 / 18, 1 / 12, 1 / 9] as const;
+const MARGIN_SCHEMES_FOR_ROLL = ["classic", "golden", "optical", "wide", "trim", "classic", "golden", "even"] as const;
 const GUTTER_RATIOS = [1 / 6, 1 / 4, PHI_MINOR] as const;
 const MODULES = ["square", "golden", "wide"] as const;
 
@@ -356,10 +356,10 @@ export function buildComposition(
 
 export function randomSpec(rand: () => number): GridSpec {
   const columns = [4, 6, 8, 12][Math.floor(rand() * 4)] ?? 8;
-  const marginRatio = MARGIN_RATIOS[Math.floor(rand() * MARGIN_RATIOS.length)] ?? 1 / 12;
+  const scheme = MARGIN_SCHEMES_FOR_ROLL[Math.floor(rand() * MARGIN_SCHEMES_FOR_ROLL.length)] ?? "classic";
   const gutterRatio = GUTTER_RATIOS[Math.floor(rand() * GUTTER_RATIOS.length)] ?? 1 / 4;
   const moduleShape = MODULES[Math.floor(rand() * MODULES.length)] ?? "square";
-  return specFromRatios(columns, marginRatio, gutterRatio, moduleShape);
+  return specFromRatios(columns, scheme, gutterRatio, moduleShape);
 }
 
 export const ARCHETYPE_NAME: Record<Archetype, string> = {

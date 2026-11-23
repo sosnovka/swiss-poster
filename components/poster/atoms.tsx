@@ -119,7 +119,7 @@ export function Texture() {
 export function Construction() {
   const { design } = usePoster();
   const geom = design.composition.geom;
-  const { margin, columns, rows } = geom.spec;
+  const { margins, columns, rows } = geom.spec;
   const color = design.darkPaper ? "#F4F1EA" : "#E30613";
   return (
     <svg
@@ -129,7 +129,7 @@ export function Construction() {
       height="1018"
       viewBox="0 0 720 1018"
     >
-      <rect x={margin} y={margin} width={geom.innerW} height={geom.innerH} fill="none" stroke={color} strokeWidth="1.5" strokeOpacity="0.9" />
+      <rect x={margins.left} y={margins.top} width={geom.innerW} height={geom.innerH} fill="none" stroke={color} strokeWidth="1.5" strokeOpacity="0.9" />
       {Array.from({ length: rows }, (_, row) =>
         Array.from({ length: columns }, (_, column) => (
           <rect

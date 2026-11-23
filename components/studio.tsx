@@ -14,9 +14,11 @@ import {
 import {
   COLUMN_OPTIONS,
   GUTTER_OPTIONS,
-  MARGIN_OPTIONS,
+  MARGIN_SCHEMES,
   ROW_OPTIONS,
+  marginsFromScheme,
   type GridSpec,
+  type MarginScheme,
 } from "@/lib/grid";
 import { SAMPLES } from "@/lib/samples";
 import { measure, structureText } from "@/lib/summarize";
@@ -357,15 +359,29 @@ export function Studio() {
                   setGridOverride({ ...design.spec, gutter });
                 }}
               />
-              <Choice
-                label="Margin"
-                value={design.spec.margin}
-                options={MARGIN_OPTIONS}
-                onPick={(margin) => {
-                  remember();
-                  setGridOverride({ ...design.spec, margin });
-                }}
-              />
+            </div>
+            <div className="mt-3">
+              <p className="text-[12px] text-[#5c564c]">Margins</p>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {(Object.keys(MARGIN_SCHEMES) as MarginScheme[]).map((scheme) => (
+                  <Button
+                    key={scheme}
+                    type="button"
+                    variant="outline"
+                    aria-pressed={design.spec.margins.scheme === scheme}
+                    className={`h-8 rounded-none border-[#161616] px-2 text-[13px] ${design.spec.margins.scheme === scheme ? "bg-[#161616] text-[#F4F1EA]" : "bg-[#F4F1EA]"}`}
+                    onClick={() => {
+                      remember();
+                      setGridOverride({ ...design.spec, margins: marginsFromScheme(scheme) });
+                    }}
+                  >
+                    {MARGIN_SCHEMES[scheme].name}
+                  </Button>
+                ))}
+              </div>
+              <p className="mt-2 text-[12px] text-[#5c564c]">
+                Left {design.spec.margins.left} · head {design.spec.margins.top} · right {design.spec.margins.right} · foot {design.spec.margins.bottom}
+              </p>
             </div>
             <p className="mt-2 text-[12px] text-[#5c564c]">{design.grid}</p>
             <p className="text-[12px] text-[#5c564c]">{design.division}</p>
