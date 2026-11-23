@@ -125,9 +125,9 @@ export function Construction() {
     <svg
       aria-hidden
       className="pointer-events-none absolute inset-0 z-0"
-      width="720"
-      height="1018"
-      viewBox="0 0 720 1018"
+      width={geom.width}
+      height={geom.height}
+      viewBox={`0 0 ${geom.width} ${geom.height}`}
     >
       <rect x={margins.left} y={margins.top} width={geom.innerW} height={geom.innerH} fill="none" stroke={color} strokeWidth="1.5" strokeOpacity="0.9" />
       {Array.from({ length: rows }, (_, row) =>

@@ -21,6 +21,8 @@ import {
   type GridSpec,
   type MarginScheme,
 } from "@/lib/grid";
+import { posterSvg } from "@/lib/poster-svg";
+import { FORMATS, isSheetFormat, type SheetFormat } from "@/lib/sheet";
 import { SAMPLES } from "@/lib/samples";
 import { measure, structureText } from "@/lib/summarize";
 import { showHeading, showHeadline, showKicker } from "@/lib/type";
@@ -31,11 +33,13 @@ type Snapshot = {
   seed: number;
   grid: Partial<GridSpec> | null;
   ink: number;
+  format: SheetFormat;
 };
 
 const TEXT_KEY = "raster-draft";
 const SEED_KEY = "raster-seed";
 const INK_KEY = "raster-ink";
+const FORMAT_KEY = "raster-format";
 
 function randomSeed(): number {
   const buffer = new Uint32Array(1);
@@ -107,6 +111,29 @@ function readInk(): number {
   return 0;
 }
 
+function readFormat(): SheetFormat {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("format");
+    if (fromUrl && isSheetFormat(fromUrl)) return fromUrl;
+    if (params.get("seed")) return "portrait";
+    const stored = localStorage.getItem(FORMAT_KEY);
+    if (stored && isSheetFormat(stored)) return stored;
+  } catch {
+    return "portrait";
+  }
+  return "portrait";
+}
+
+function writeFormat(next: SheetFormat) {
+  localStorage.setItem(FORMAT_KEY, next);
+  const url = new URL(window.location.href);
+  if (next === "portrait") url.searchParams.delete("format");
+  else url.searchParams.set("format", next);
+  window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
+  emit();
+}
+
 function writeInk(next: number) {
   const ink = Math.max(0, next);
   localStorage.setItem(INK_KEY, String(ink));
@@ -121,6 +148,7 @@ export function Studio() {
   const draft = useSyncExternalStore(subscribe, readText, () => "");
   const seed = useSyncExternalStore(subscribe, readCurrentSeed, () => DEFAULT_SEED);
   const ink = useSyncExternalStore(subscribe, readInk, () => 0);
+  const format = useSyncExternalStore(subscribe, readFormat, () => "portrait" as SheetFormat);
   const [revealGrid, setRevealGrid] = useState(false);
   const [gridOverride, setGridOverride] = useState<Partial<GridSpec> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -136,6 +164,7 @@ export function Studio() {
       seed: readCurrentSeed(),
       grid: gridOverride,
       ink: readInk(),
+      format: readFormat(),
     });
     if (past.current.length > 40) past.current.shift();
     setCanUndo(true);
@@ -150,6 +179,7 @@ export function Studio() {
     writeText(previous.text);
     writeSeed(previous.seed);
     writeInk(previous.ink);
+    writeFormat(previous.format);
   }, []);
 
   const randomize = useCallback(() => {
@@ -194,8 +224,8 @@ export function Studio() {
 
   const copy = useMemo(() => structureText(draft, seed), [draft, seed]);
   const design = useMemo(
-    () => composeDesign(seed, gridOverride ?? undefined, ink),
-    [seed, gridOverride, ink],
+    () => composeDesign(seed, gridOverride ?? undefined, ink, format),
+    [seed, gridOverride, ink, format],
   );
   const counted = measure(draft);
 
@@ -210,8 +240,8 @@ export function Studio() {
         pixelRatio: 2,
         cacheBust: true,
         backgroundColor: design.palette.paper,
-        width: 720,
-        height: 1018,
+        width: design.composition.geom.width,
+        height: design.composition.geom.height,
       });
       const link = document.createElement("a");
       link.href = url;
@@ -221,6 +251,22 @@ export function Studio() {
       setExportError("The PNG could not be written. Print still sends the sheet to paper.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  function saveSvg() {
+    setExportError("");
+    try {
+      const svg = posterSvg(design, copy);
+      const blob = new Blob([svg], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `raster-${design.job.toLowerCase()}.svg`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError("The SVG could not be written.");
     }
   }
 
@@ -265,6 +311,9 @@ export function Studio() {
             <Button type="button" variant="outline" className={control} onClick={() => void savePng()} disabled={saving}>
               {saving ? "Saving" : "Save PNG"}
             </Button>
+            <Button type="button" variant="outline" className={control} onClick={saveSvg}>
+              Save SVG
+            </Button>
             <Button type="button" variant="outline" className={control} onClick={() => window.print()}>
               Print
             </Button>
@@ -280,6 +329,38 @@ export function Studio() {
             >
               Clear
             </Button>
+          </div>
+          <div>
+            <p className="text-[13px] font-medium">Format</p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {(Object.keys(FORMATS) as SheetFormat[]).map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant="outline"
+                  aria-pressed={format === option}
+                  className={`h-8 rounded-none border-[#161616] px-2 text-[13px] ${format === option ? "bg-[#161616] text-[#F4F1EA]" : "bg-[#F4F1EA]"}`}
+                  onClick={() => {
+                    if (option === format) return;
+                    remember();
+                    writeFormat(option);
+                    if (gridOverride) {
+                      setGridOverride({
+                        ...gridOverride,
+                        format: option,
+                        margins: marginsFromScheme(gridOverride.margins?.scheme ?? design.spec.margins.scheme, option),
+                      });
+                    }
+                  }}
+                >
+                  {FORMATS[option].name}
+                </Button>
+              ))}
+            </div>
+            <p className="mt-2 text-[12px] text-[#5c564c]">
+              {FORMATS[format].width} × {FORMATS[format].height}
+              {format === "square" ? " · cover" : ""}
+            </p>
           </div>
           <div>
             <div className="flex items-center justify-between gap-3">
@@ -480,7 +561,7 @@ export function Studio() {
         <div className="no-print flex items-center justify-between gap-3 px-4 pt-3 text-[12px] sm:px-6">
           <span>Proof</span>
           <span className="truncate">
-            {design.layoutName} · {design.palette.name}
+            {FORMATS[format].name} · {design.layoutName} · {design.palette.name}
           </span>
           <span>{design.job}</span>
         </div>

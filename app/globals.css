@@ -174,8 +174,8 @@
   }
   .poster-viewport {
     overflow: visible !important;
-    width: 720px !important;
-    height: 1018px !important;
+    width: auto !important;
+    height: auto !important;
     box-shadow: none !important;
   }
   .poster-scale {

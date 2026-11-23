@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SHEET_W } from "./sheet";
+import { FORMATS, SHEET_W } from "./sheet";
 import { gridGeometry, specFromRatios } from "./grid";
 
 describe("modular grid", () => {
@@ -23,5 +23,16 @@ describe("modular grid", () => {
     const geom = gridGeometry(spec);
     assert.ok(Math.abs(geom.rowH / geom.colW - 1) < 0.2);
     assert.ok(geom.colX[1] - (geom.colX[0] + geom.colW) === spec.gutter || Math.abs(geom.colX[1] - geom.colX[0] - geom.colW - spec.gutter) < 0.01);
+  });
+
+  it("fits a square sheet without collapsing the columns", () => {
+    const spec = specFromRatios(6, "classic", 1 / 6, "square", "square");
+    const geom = gridGeometry(spec);
+    assert.equal(geom.width, FORMATS.square.width);
+    assert.equal(geom.height, FORMATS.square.height);
+    assert.ok(geom.innerW > 200);
+    assert.ok(geom.innerH > 200);
+    assert.ok(geom.colW > 28);
+    assert.ok(geom.rowH > 16);
   });
 });

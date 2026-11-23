@@ -9,10 +9,11 @@ import {
   type Archetype,
   type Composition,
 } from "./engine";
-import { normalizeSpec, type GridSpec } from "./grid";
+import { marginsFromScheme, normalizeSpec, type GridSpec } from "./grid";
 import { generateGraphics, type Graphic } from "./marks";
 import { generatePalette, type Palette } from "./palette";
 import { jobCode, mulberry32 } from "./prng";
+import type { SheetFormat } from "./sheet";
 
 export type { Palette };
 
@@ -95,7 +96,12 @@ export function textureName(texture: Texture): string {
   return "Flat";
 }
 
-export function composeDesign(seed: number, override?: Partial<GridSpec>, paletteSalt = 0): Design {
+export function composeDesign(
+  seed: number,
+  override?: Partial<GridSpec>,
+  paletteSalt = 0,
+  format: SheetFormat = "portrait",
+): Design {
   const rand = mulberry32(seed);
   const palette = generatePalette(seed + paletteSalt * 9973 + 0x51e);
   const layout = ARCHETYPES[Math.floor(rand() * ARCHETYPES.length)];
@@ -107,7 +113,14 @@ export function composeDesign(seed: number, override?: Partial<GridSpec>, palett
   const texture = textures[Math.floor(rand() * textures.length)];
   const mark = String(1 + Math.floor(rand() * 16)).padStart(2, "0");
   const typePlay = TYPE_PLAYS[Math.floor(mulberry32(seed + 29)() * TYPE_PLAYS.length)] ?? "solid";
-  const spec = normalizeSpec({ ...randomSpec(mulberry32(seed + 97)), ...override });
+  const rolled = randomSpec(mulberry32(seed + 97), format);
+  const scheme = override?.margins?.scheme ?? rolled.margins.scheme;
+  const spec = normalizeSpec({
+    ...rolled,
+    ...override,
+    format,
+    margins: marginsFromScheme(scheme, format),
+  });
   const composition = buildComposition(layout, treatment, division, flipX, spec);
   const graphics = generateGraphics(seed, composition);
 

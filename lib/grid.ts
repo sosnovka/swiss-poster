@@ -1,4 +1,4 @@
-import { SHEET_H, SHEET_W } from "./sheet";
+import { sheetSize, type SheetFormat } from "./sheet";
 
 /** Golden section. Major divisions of the poster use 1/φ and 1/φ². */
 export const PHI = (1 + Math.sqrt(5)) / 2;
@@ -39,10 +39,13 @@ export type GridSpec = {
   rows: number;
   gutter: number;
   margins: Margins;
+  format?: SheetFormat;
 };
 
 export type GridGeom = {
   spec: GridSpec;
+  width: number;
+  height: number;
   colW: number;
   rowH: number;
   colX: number[];
@@ -66,10 +69,10 @@ export function minorCount(total: number, fraction: number): number {
 }
 
 /** Scale a margin recipe so the two sides together take about a sixth of the width. */
-export function marginsFromScheme(scheme: MarginScheme): Margins {
+export function marginsFromScheme(scheme: MarginScheme, format: SheetFormat = "portrait"): Margins {
   const parts = MARGIN_SCHEMES[scheme];
   const across = parts.left + parts.right || parts.top + parts.bottom || 1;
-  const unit = (SHEET_W * (scheme === "trim" ? 0.12 : 0.17)) / across;
+  const unit = (sheetSize(format).width * (scheme === "trim" ? 0.12 : 0.17)) / across;
   const edge = (part: number) => Math.round((part * unit) / 4) * 4;
   return {
     scheme,
@@ -89,52 +92,57 @@ export function specFromRatios(
   scheme: MarginScheme,
   gutterRatio: number,
   module: "square" | "golden" | "wide",
+  format: SheetFormat = "portrait",
 ): GridSpec {
-  const margins = marginsFromScheme(scheme);
-  const innerW = SHEET_W - margins.left - margins.right;
-  const innerH = SHEET_H - margins.top - margins.bottom;
+  const margins = marginsFromScheme(scheme, format);
+  const sheet = sheetSize(format);
+  const innerW = sheet.width - margins.left - margins.right;
+  const innerH = sheet.height - margins.top - margins.bottom;
   const colW = innerW / (columns + (columns - 1) * gutterRatio);
   const gutter = nearest(colW * gutterRatio, GUTTER_OPTIONS);
   const fittedCol = (innerW - (columns - 1) * gutter) / columns;
   const target =
     module === "square" ? fittedCol : module === "golden" ? fittedCol / PHI : fittedCol * PHI;
   const rows = nearest((innerH + gutter) / (target + gutter), ROW_OPTIONS);
-  return normalizeSpec({ columns, rows, gutter, margins });
+  return normalizeSpec({ columns, rows, gutter, margins, format });
 }
 
 export function normalizeSpec(spec: GridSpec): GridSpec {
   const columns = nearest(spec.columns, COLUMN_OPTIONS);
   const rows = nearest(spec.rows, ROW_OPTIONS);
   let gutter = nearest(spec.gutter, GUTTER_OPTIONS);
-  const margins = spec.margins ?? marginsFromScheme("classic");
+  const format = spec.format ?? "portrait";
+  const sheet = sheetSize(format);
+  const margins = spec.margins ?? marginsFromScheme("classic", format);
   const minField = 28;
   const shrink = (value: number, options: readonly number[]) => {
     const index = options.indexOf(value);
     return index > 0 ? options[index - 1] : value;
   };
   while (
-    (SHEET_W - margins.left - margins.right - (columns - 1) * gutter) / columns < minField &&
+    (sheet.width - margins.left - margins.right - (columns - 1) * gutter) / columns < minField &&
     gutter !== GUTTER_OPTIONS[0]
   ) {
     const next = shrink(gutter, GUTTER_OPTIONS);
     if (next === gutter) break;
     gutter = next;
   }
-  return { columns, rows, gutter, margins };
+  return { columns, rows, gutter, margins, format };
 }
 
 export function gridGeometry(spec: GridSpec): GridGeom {
   const safe = normalizeSpec(spec);
   const { columns, rows, gutter, margins } = safe;
-  const innerW = SHEET_W - margins.left - margins.right;
-  const innerH = SHEET_H - margins.top - margins.bottom;
+  const sheet = sheetSize(safe.format ?? "portrait");
+  const innerW = sheet.width - margins.left - margins.right;
+  const innerH = sheet.height - margins.top - margins.bottom;
   const colW = (innerW - (columns - 1) * gutter) / columns;
   const rowH = (innerH - (rows - 1) * gutter) / rows;
   const colX = Array.from({ length: columns }, (_, index) => margins.left + index * (colW + gutter));
   const rowY = Array.from({ length: rows }, (_, index) => margins.top + index * (rowH + gutter));
   const spanW = (column: number, span: number) => span * colW + Math.max(0, span - 1) * gutter;
   const spanH = (row: number, span: number) => span * rowH + Math.max(0, span - 1) * gutter;
-  return { spec: safe, colW, rowH, colX, rowY, innerW, innerH, spanW, spanH };
+  return { spec: safe, width: sheet.width, height: sheet.height, colW, rowH, colX, rowY, innerW, innerH, spanW, spanH };
 }
 
 export function moduleKind(geom: GridGeom): "square" | "golden" | "free" {

@@ -5,7 +5,6 @@ import { contrast } from "@/lib/color";
 import type { Palette } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
 import type { Treatment } from "@/lib/engine";
-import { SHEET_H, SHEET_W } from "@/lib/sheet";
 import type { Section } from "@/lib/summarize";
 import { chooseTypeSize, type TypeRole } from "@/lib/type";
 import { Motif } from "./atoms";
@@ -25,14 +24,14 @@ function frameOf(zone: Zone, geom: ReturnType<typeof usePoster>["design"]["compo
     left = 0;
   }
   if (bleed.includes("right") && zone.c + zone.w >= geom.spec.columns) {
-    width = SHEET_W - left;
+    width = geom.width - left;
   }
   if (bleed.includes("top") && zone.r === 0) {
     height += top;
     top = 0;
   }
   if (bleed.includes("bottom") && zone.r + zone.h >= geom.spec.rows) {
-    height = SHEET_H - top;
+    height = geom.height - top;
   }
   return { left, top, width, height };
 }
