@@ -41,6 +41,10 @@ export type Texture = "fiber" | "halftone" | "none";
 export const TYPE_PLAYS = ["solid", "stack", "spot", "scale"] as const;
 export type TypePlay = (typeof TYPE_PLAYS)[number];
 
+/** What is allowed to dominate the sheet. */
+export const CONTRASTS = ["type", "shape", "poster"] as const;
+export type Contrast = (typeof CONTRASTS)[number];
+
 export function typePlayName(play: TypePlay): string {
   if (play === "stack") return "Stacked words";
   if (play === "spot") return "Spot color";
@@ -62,6 +66,7 @@ export type Design = {
   shape: ShapeKind;
   graphics: Graphic[];
   typePlay: TypePlay;
+  contrast: Contrast;
   mark: string;
   job: string;
   darkPaper: boolean;
@@ -112,7 +117,11 @@ export function composeDesign(
   const textures: Texture[] = ["fiber", "halftone", "fiber", "none"];
   const texture = textures[Math.floor(rand() * textures.length)];
   const mark = String(1 + Math.floor(rand() * 16)).padStart(2, "0");
-  const typePlay = TYPE_PLAYS[Math.floor(mulberry32(seed + 29)() * TYPE_PLAYS.length)] ?? "solid";
+  const typeRoll = TYPE_PLAYS[Math.floor(mulberry32(seed + 29)() * TYPE_PLAYS.length)] ?? "solid";
+  const contrast = CONTRASTS[Math.floor(mulberry32(seed + 53)() * CONTRASTS.length)] ?? "type";
+  let typePlay = typeRoll;
+  if (contrast === "type" && typePlay === "solid") typePlay = "scale";
+  if (contrast === "shape" || contrast === "poster") typePlay = "solid";
   const rolled = randomSpec(mulberry32(seed + 97), format);
   const scheme = override?.margins?.scheme ?? rolled.margins.scheme;
   const spec = normalizeSpec({
@@ -121,8 +130,42 @@ export function composeDesign(
     format,
     margins: marginsFromScheme(scheme, format),
   });
-  const composition = buildComposition(layout, treatment, division, flipX, spec);
-  const graphics = generateGraphics(seed, composition);
+  let composition = buildComposition(layout, treatment, division, flipX, spec);
+  const { columns, rows } = spec;
+  if (contrast === "poster") {
+    composition = {
+      ...composition,
+      zones: {
+        ...composition.zones,
+        field: null,
+        kicker: null,
+        headline: null,
+        deck: null,
+        sections: null,
+        pull: null,
+        footer: null,
+        vertical: null,
+        shape: { c: 0, r: 0, w: columns, h: rows, bleed: ["left", "right", "top", "bottom"] },
+      },
+    };
+  } else if (contrast === "shape" && layout !== "figure") {
+    const shapeH = Math.max(2, rows - 3);
+    composition = {
+      ...composition,
+      zones: {
+        ...composition.zones,
+        field: null,
+        kicker: null,
+        deck: null,
+        sections: null,
+        pull: null,
+        vertical: null,
+        headline: { c: 0, r: shapeH, w: Math.max(2, Math.ceil(columns / 2)), h: Math.max(1, rows - shapeH - 1) },
+        shape: { c: 0, r: 0, w: columns, h: shapeH, bleed: ["left", "right", "top"] },
+      },
+    };
+  }
+  const graphics = generateGraphics(seed, composition, contrast !== "type");
 
   return {
     seed,
@@ -138,6 +181,7 @@ export function composeDesign(
     shape,
     graphics,
     typePlay,
+    contrast,
     mark,
     job: jobCode(seed),
     darkPaper: isDark(palette.paper),

@@ -16,6 +16,8 @@ export type Graphic = {
   role: "field" | "figure";
   bleed?: Zone["bleed"];
   corner?: "tl" | "tr" | "bl" | "br";
+  /** Draw the motif larger than its cell so the sheet or the cell crops it. */
+  crop?: number;
 };
 
 const MOTIFS = ["circle", "ring", "quarter", "arc"] as const;
@@ -71,7 +73,7 @@ function placeMotif(stage: Zone, span: number, place: "upper" | "lower", alignEn
  * The motifs are much smaller than the field and sit at opposite ends of it.
  * A small stage gets one shape and nothing else.
  */
-export function generateGraphics(seed: number, composition: Composition): Graphic[] {
+export function generateGraphics(seed: number, composition: Composition, dramatic = false): Graphic[] {
   const rand = mulberry32(seed + 17);
   const stage = pickStage(composition.zones);
   if (!stage) return [];
@@ -89,24 +91,41 @@ export function generateGraphics(seed: number, composition: Composition): Graphi
         fill: "accent",
         role: "figure",
         bleed: stage.bleed,
+        crop: dramatic ? 1.8 : 1,
       },
     ];
   }
 
-  const graphics: Graphic[] = [
-    {
-      kind: "square",
-      c: stage.c,
-      r: stage.r,
-      w: stage.w,
-      h: stage.h,
-      fill: "accent",
-      role: "field",
-      bleed: stage.bleed,
-    },
-  ];
+  const fromField = Boolean(composition.zones.field && area(composition.zones.field) >= area(stage));
+  const graphics: Graphic[] = fromField
+    ? [
+        {
+          kind: "square",
+          c: stage.c,
+          r: stage.r,
+          w: stage.w,
+          h: stage.h,
+          fill: "accent",
+          role: "field",
+          bleed: stage.bleed,
+        },
+      ]
+    : [
+        {
+          kind: MOTIFS[Math.floor(rand() * MOTIFS.length)] ?? "circle",
+          c: stage.c,
+          r: stage.r,
+          w: stage.w,
+          h: stage.h,
+          fill: "accent",
+          role: "figure",
+          bleed: stage.bleed,
+          crop: dramatic ? 1.65 : 1,
+          corner: "bl",
+        },
+      ];
 
-  if (stage.w >= 4 && stage.h >= 8) {
+  if (fromField && stage.w >= 4 && stage.h >= 8) {
     const width = Math.max(2, Math.round(stage.w * (rand() > 0.5 ? 0.62 : 0.5)));
     if (width < stage.w) {
       const alignEnd = rand() > 0.5;
@@ -144,6 +163,7 @@ export function generateGraphics(seed: number, composition: Composition): Graphi
       fill: fills[index] ?? "third",
       role: "figure",
       corner: place === "lower" ? (alignEnd ? "br" : "bl") : alignEnd ? "tr" : "tl",
+      crop: dramatic ? 1.7 + rand() * 0.8 : 1,
     });
   });
 

@@ -9,6 +9,13 @@ import { CellText } from "./fit";
 
 type Box = { left: number; top: number; width: number; height: number };
 
+function cropOrigin(corner?: "tl" | "tr" | "bl" | "br"): string {
+  if (corner === "br") return "100% 100%";
+  if (corner === "tr") return "100% 0%";
+  if (corner === "tl") return "0% 0%";
+  return "0% 100%";
+}
+
 function frameOf(zone: Zone, geom: ReturnType<typeof usePoster>["design"]["composition"]["geom"]): Box {
   let left = geom.colX[zone.c] ?? 0;
   let top = geom.rowY[zone.r] ?? 0;
@@ -50,19 +57,28 @@ export function PosterLayout() {
         }
         return (
           <div key={`${graphic.role}-${graphic.kind}-${index}`} style={{ position: "absolute", ...frame, overflow: "hidden" }}>
-            <Motif
-              kind={graphic.kind}
-              color={design.palette[graphic.fill]}
-              accent={design.palette.second}
-              corner={graphic.corner ?? corners[index % corners.length]}
-              style={{ width: "100%", height: "100%" }}
-            />
+            <div
+              style={{
+                width: "100%",
+                height: "100%",
+                transform: graphic.crop && graphic.crop > 1 ? `scale(${graphic.crop})` : undefined,
+                transformOrigin: cropOrigin(graphic.corner),
+              }}
+            >
+              <Motif
+                kind={graphic.kind}
+                color={design.palette[graphic.fill]}
+                accent={design.palette.second}
+                corner={graphic.corner ?? corners[index % corners.length]}
+                style={{ width: "100%", height: "100%" }}
+              />
+            </div>
           </div>
         );
       })}
       <CellText zone={zones.kicker} text={copy.kicker} role="note" family={SANS} />
-      <CellText zone={zones.vertical} text={copy.headline} role="display" family={DISPLAY} down />
-      <CellText zone={zones.headline} text={copy.headline} role="display" play={design.typePlay} family={DISPLAY} />
+      <CellText zone={zones.vertical} text={copy.headline} role="display" family={DISPLAY} down crop={design.contrast === "type"} />
+      <CellText zone={zones.headline} text={copy.headline} role="display" play={design.typePlay} family={DISPLAY} crop={design.contrast === "type"} />
       <CellText zone={zones.deck} text={copy.deck} role="text" family={SANS} />
       <Sections zone={zones.sections} />
       <CellText zone={zones.pull} text={copy.pull} role="title" family={DISPLAY} />

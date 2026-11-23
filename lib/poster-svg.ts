@@ -17,7 +17,7 @@ function paintZone(
   const geom = design.composition.geom;
   const lines = down
     ? []
-    : alignText(zone, geom, text, role, play);
+    : alignText(zone, geom, text, role, play, design.contrast === "type" && role === "display");
   const ink = colorsFor(zone.tone, design.palette);
   const ground = zone.tone === "accent" || zone.tone === "ink";
   const frame = frameOf(zone, geom);
@@ -114,7 +114,8 @@ function motif(graphic: Graphic, box: Box, palette: Palette): string {
   const size = Math.min(box.width, box.height);
   const x = box.left + (box.width - size) / 2;
   const y = box.top + (box.height - size) / 2;
-  const scale = size / 100;
+  const zoom = graphic.crop && graphic.crop > 1 ? graphic.crop : 1;
+  const scale = (size / 100) * zoom;
   const corner = graphic.corner ?? "bl";
   const quarter = {
     tl: "M0,0 H100 A100,100 0 0 1 0,100 Z",
@@ -240,9 +241,12 @@ export function posterSvg(design: Design, copy: Hierarchy): string {
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${geom.width}" height="${geom.height}" viewBox="0 0 ${geom.width} ${geom.height}">
+  <defs><clipPath id="sheet"><rect width="${geom.width}" height="${geom.height}" /></clipPath></defs>
+  <g clip-path="url(#sheet)">
   <rect width="100%" height="100%" fill="${xml(palette.paper)}" />
   <g id="figures">${figures}</g>
   <g id="type">${blocks.join("")}</g>
+  </g>
 </svg>`;
 }
 

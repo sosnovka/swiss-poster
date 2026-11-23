@@ -50,7 +50,7 @@ describe("composition engine", () => {
     const sample = [];
     for (let seed = 1; seed <= 300 && sample.length < 6; seed += 1) {
       const design = composeDesign(seed);
-      if (design.layout !== "figure" || !design.composition.zones.shape) continue;
+      if (design.layout !== "figure" || design.contrast === "poster" || !design.composition.zones.shape) continue;
       const shape = design.composition.zones.shape;
       const geom = design.composition.geom;
       const ratio = geom.spanW(shape.c, shape.w) / geom.spanH(shape.r, shape.h);

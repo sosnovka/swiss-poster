@@ -105,7 +105,7 @@ function groupsFor(words: string[], play: TypePlay): { text: string; role: TypeR
   if (play === "scale" && words.length > 1) {
     return [
       { text: words[0], role: "display", weight: 600 },
-      { text: words.slice(1).join(" "), role: "title", weight: 500 },
+      { text: words.slice(1).join(" "), role: "text", weight: 400 },
     ];
   }
   if (play === "stack" && words.length > 1) {
@@ -116,8 +116,8 @@ function groupsFor(words: string[], play: TypePlay): { text: string; role: TypeR
     shares.forEach((take, group) => {
       groups.push({
         text: words.slice(index, index + take).join(" "),
-        role: group === 0 ? "display" : "title",
-        weight: group === 0 ? 600 : 500,
+        role: group === 0 ? "display" : "text",
+        weight: group === 0 ? 600 : 400,
       });
       index += take;
     });
@@ -136,12 +136,14 @@ export function alignText(
   text: string,
   role: TypeRole,
   play: TypePlay = "solid",
+  cropLead = false,
 ): TextBlock[] {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length || zone.h < 1 || zone.w < 1) return [];
   const groups = groupsFor(words, play);
   if (groups.length < 2 || zone.h < 2) {
     const block = makeBlock(zone, geom, 0, zone.h, words.join(" "), role, role === "display" || role === "title" ? 600 : 400);
+    if (block && cropLead && (role === "display" || play === "scale")) enlarge(block);
     return block ? [block] : [];
   }
   const rows = shareRows(zone.h, groups.length);
@@ -149,8 +151,15 @@ export function alignText(
   let cursor = 0;
   groups.forEach((group, index) => {
     const block = makeBlock(zone, geom, cursor, rows[index] ?? 1, group.text, group.role, group.weight);
+    if (block && cropLead && index === 0) enlarge(block);
     if (block) blocks.push(block);
     cursor += rows[index] ?? 1;
   });
   return blocks;
+}
+
+/** A lead word bigger than its block, so the sheet crops it. */
+function enlarge(block: TextBlock) {
+  block.font = Math.max(block.font, Math.round(Math.max(block.height, block.width * 0.45) * 1.15));
+  block.leading = 0.9;
 }

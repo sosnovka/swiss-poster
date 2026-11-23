@@ -64,6 +64,7 @@ export function CellText({
   family,
   down = false,
   spot,
+  crop = false,
 }: {
   zone: Zone | null;
   text: string;
@@ -72,6 +73,7 @@ export function CellText({
   family: string;
   down?: boolean;
   spot?: string;
+  crop?: boolean;
 }) {
   const { design } = usePoster();
   if (!zone || !text) return null;
@@ -84,7 +86,7 @@ export function CellText({
   const height = geom.spanH(zone.r, zone.h);
   if (down) {
     const inner = Math.max(8, geom.colW - CELL_PAD * 2);
-    const font = Math.min(TYPE_ROLES.display[0], Math.floor(inner / 1.15));
+    const font = crop ? Math.round(inner * 0.92) : Math.min(TYPE_ROLES.display[0], Math.floor(inner / 1.15));
     return (
       <div
         style={{
@@ -109,7 +111,7 @@ export function CellText({
       </div>
     );
   }
-  const lines = alignText(zone, geom, text, role, play);
+  const lines = alignText(zone, geom, text, role, play, crop);
   if (!lines.length) return null;
   return (
     <>
