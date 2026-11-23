@@ -1,7 +1,11 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { CELL_PAD, flowTextOnGrid } from "@/lib/cells";
+import type { TypePlay } from "@/lib/design";
+import type { Zone } from "@/lib/engine";
 import { chooseTypeSize, TYPE_ROLES, type TypeRole } from "@/lib/type";
+import { usePoster } from "./context";
 
 /**
  * Size the type so an exact number of line boxes fits in the field.
@@ -43,6 +47,77 @@ export function FittedText({
     textWrap: "pretty",
   };
   return <div style={style}>{text}</div>;
+}
+
+function toneColors(tone: Zone["tone"], palette: ReturnType<typeof usePoster>["design"]["palette"]) {
+  if (tone === "accent") return { background: palette.accent, color: palette.onAccent };
+  if (tone === "ink") return { background: palette.ink, color: palette.onInk };
+  return { background: "transparent", color: palette.ink };
+}
+
+/** Each line sits in one cell, sized so it does not cross a grid rule. */
+export function CellText({
+  zone,
+  text,
+  role,
+  play = "solid",
+  family,
+  down = false,
+  spot,
+}: {
+  zone: Zone | null;
+  text: string;
+  role: TypeRole;
+  play?: TypePlay;
+  family: string;
+  down?: boolean;
+  spot?: string;
+}) {
+  const { design } = usePoster();
+  if (!zone || !text) return null;
+  const lines = flowTextOnGrid(zone, design.composition.geom, text, role, play, down);
+  if (!lines.length) return null;
+  const geom = design.composition.geom;
+  const ink = toneColors(zone.tone, design.palette);
+  const paintGround = zone.tone === "accent" || zone.tone === "ink";
+  return (
+    <>
+      {lines.map((line) => {
+        const words = line.text.split(/(\s+)/);
+        return (
+          <div
+            key={`${line.c}-${line.r}-${line.text}`}
+            style={{
+              position: "absolute",
+              left: geom.colX[line.c],
+              top: geom.rowY[line.r],
+              width: geom.colW,
+              height: geom.rowH,
+              padding: CELL_PAD,
+              boxSizing: "border-box",
+              overflow: "hidden",
+              background: paintGround ? ink.background : "transparent",
+              color: ink.color,
+              fontFamily: family,
+              fontWeight: line.weight,
+              fontSize: line.font,
+              lineHeight: `${Math.max(1, Math.floor(line.font * 1.15))}px`,
+            }}
+          >
+            {words.map((word, index) =>
+              spot && word === spot ? (
+                <span key={`${word}-${index}`} style={{ color: design.palette.accent }}>
+                  {word}
+                </span>
+              ) : (
+                <span key={`${word}-${index}`}>{word}</span>
+              ),
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export function VerticalText({
