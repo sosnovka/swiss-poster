@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 import type { Design } from "@/lib/design";
 import type { Hierarchy } from "@/lib/summarize";
+export { SHEET_H, SHEET_W } from "@/lib/sheet";
 
 export type PosterState = {
   copy: Hierarchy;
@@ -27,9 +28,6 @@ export function usePoster(): PosterState {
   if (!value) throw new Error("Poster components must render inside a poster sheet.");
   return value;
 }
-
-export const SHEET_W = 720;
-export const SHEET_H = 1018;
 
 export const SANS =
   'var(--font-sans), Helvetica, Arial, sans-serif';

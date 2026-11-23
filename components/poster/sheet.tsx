@@ -72,11 +72,11 @@ export function PosterFrame({
                 overflow: "hidden",
               }}
             >
+              {revealGrid ? <Construction /> : null}
               <div className="absolute inset-0 z-[1]">
                 <PosterLayout />
               </div>
               <Texture />
-              {revealGrid ? <Construction /> : null}
             </article>
           </PosterProvider>
         </div>

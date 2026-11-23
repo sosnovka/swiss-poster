@@ -16,7 +16,7 @@ describe("poster system", () => {
   });
 
   it("is stable and eventually uses every layout", () => {
-    assert.deepEqual(composeDesign(42), composeDesign(42));
+    assert.deepEqual(JSON.parse(JSON.stringify(composeDesign(42))), JSON.parse(JSON.stringify(composeDesign(42))));
     const seen = new Set<string>();
     for (let seed = 1; seed < 500; seed += 1) seen.add(composeDesign(seed).layout);
     assert.deepEqual([...seen].sort(), [...LAYOUTS].sort());

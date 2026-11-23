@@ -196,7 +196,7 @@ function keywordsOf(text: string, headline: string): string[] {
   const fresh = ranked.filter(([token]) => !used.has(token)).map((entry) => entry[1].display);
   const fallback = ranked.map((entry) => entry[1].display);
   const chosen = (fresh.length >= 3 ? fresh : fallback).slice(0, 4);
-  return chosen.map((word) => word.toLocaleUpperCase());
+  return chosen.map((word) => word.slice(0, 1).toLocaleUpperCase() + word.slice(1).toLocaleLowerCase());
 }
 
 function kickerFor(headline: string, keywords: string[], wordCount: number): string {
@@ -236,7 +236,7 @@ export function specimen(): Hierarchy {
       },
     ],
     pull: "Say less, larger.",
-    keywords: ["GRID", "TYPE", "INK"],
+    keywords: ["Grid", "Type", "Ink"],
     words: 0,
     unit: "words",
     truncated: false,

@@ -1,21 +1,21 @@
 import { isDark } from "./color";
+import {
+  ARCHETYPE_NAME,
+  ARCHETYPES,
+  DIVISIONS,
+  TREATMENTS,
+  buildComposition,
+  randomSpec,
+  type Archetype,
+  type Composition,
+} from "./engine";
+import { normalizeSpec, type GridSpec } from "./grid";
 import { jobCode, mulberry32 } from "./prng";
 
 export const DEFAULT_SEED = 42;
 
-export const LAYOUTS = [
-  "arc",
-  "monument",
-  "field",
-  "index",
-  "modules",
-  "bands",
-  "numeral",
-  "cross",
-  "primary",
-] as const;
-
-export type LayoutId = (typeof LAYOUTS)[number];
+export const LAYOUTS = ARCHETYPES;
+export type LayoutId = Archetype;
 
 export const SHAPES = [
   "circle",
@@ -32,10 +32,6 @@ export const SHAPES = [
 export type ShapeKind = (typeof SHAPES)[number];
 
 export type Texture = "fiber" | "halftone" | "none";
-
-export type Anchor = "top" | "side";
-
-export type TitleCase = "upper" | "as-written";
 
 export type Palette = {
   name: string;
@@ -131,56 +127,20 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-const LAYOUT_NAME: Record<LayoutId, string> = {
-  arc: "Arc system",
-  monument: "Monument",
-  field: "Color field",
-  index: "Index",
-  modules: "Modules",
-  bands: "Score",
-  numeral: "Numeral",
-  cross: "Cross axis",
-  primary: "Primary forms",
-};
-
-const GRID_LABEL: Record<LayoutId, string> = {
-  arc: "8 × 12",
-  monument: "8 × 12",
-  field: "6 × 10",
-  index: "12 × 16",
-  modules: "4 × 6",
-  bands: "1 × 6",
-  numeral: "2 × 8",
-  cross: "2 × 2",
-  primary: "6 × 8",
-};
-
-const SHAPE_BY_LAYOUT: Record<LayoutId, ShapeKind[]> = {
-  arc: ["circle", "concentric", "arc", "ring", "dots"],
-  monument: ["bar", "square", "circle", "plus"],
-  field: ["circle", "quarter", "square", "ring"],
-  index: ["square", "bar", "plus", "circle"],
-  modules: ["circle", "square", "dots", "ring", "concentric"],
-  bands: ["circle", "concentric", "ring", "dots"],
-  numeral: ["circle", "quarter", "arc", "square"],
-  cross: ["quarter", "circle", "arc", "square"],
-  primary: ["circle", "ring", "concentric", "square"],
-};
-
 export type Design = {
   seed: number;
   layout: LayoutId;
   layoutName: string;
+  treatment: Composition["treatment"];
+  division: string;
   grid: string;
+  spec: GridSpec;
+  composition: Composition;
   palette: Palette;
   texture: Texture;
   shape: ShapeKind;
-  anchor: Anchor;
-  titleCase: TitleCase;
-  filled: boolean;
   mark: string;
   job: string;
-  nudge: number;
   darkPaper: boolean;
 };
 
@@ -213,34 +173,34 @@ export function textureName(texture: Texture): string {
   return "Flat";
 }
 
-export function composeDesign(seed: number): Design {
+export function composeDesign(seed: number, override?: Partial<GridSpec>): Design {
   const rand = mulberry32(seed);
   const palette = PALETTES[Math.floor(rand() * PALETTES.length)];
-  const layout = LAYOUTS[Math.floor(rand() * LAYOUTS.length)];
-  const shapes = SHAPE_BY_LAYOUT[layout];
-  const shape = shapes[Math.floor(rand() * shapes.length)];
+  const layout = ARCHETYPES[Math.floor(rand() * ARCHETYPES.length)];
+  const treatment = TREATMENTS[Math.floor(rand() * TREATMENTS.length)];
+  const division = DIVISIONS[Math.floor(rand() * DIVISIONS.length)];
+  const flipX = rand() > 0.5;
+  const shape = SHAPES[Math.floor(rand() * SHAPES.length)];
   const textures: Texture[] = ["fiber", "halftone", "fiber", "none"];
   const texture = textures[Math.floor(rand() * textures.length)];
-  const anchor: Anchor = rand() > 0.46 ? "top" : "side";
-  const titleCase: TitleCase = rand() > 0.4 ? "upper" : "as-written";
-  const filled = rand() > 0.38;
   const mark = String(1 + Math.floor(rand() * 16)).padStart(2, "0");
-  const nudge = Math.floor(rand() * 3);
+  const spec = normalizeSpec({ ...randomSpec(mulberry32(seed + 97)), ...override });
+  const composition = buildComposition(layout, treatment, division, flipX, spec);
 
   return {
     seed,
     layout,
-    layoutName: LAYOUT_NAME[layout],
-    grid: GRID_LABEL[layout],
+    layoutName: ARCHETYPE_NAME[layout],
+    treatment,
+    division: division.name,
+    grid: composition.label,
+    spec: composition.spec,
+    composition,
     palette,
     texture,
     shape,
-    anchor,
-    titleCase,
-    filled,
     mark,
     job: jobCode(seed),
-    nudge,
     darkPaper: isDark(palette.paper),
   };
 }

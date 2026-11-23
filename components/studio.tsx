@@ -11,6 +11,13 @@ import {
   shapeName,
   textureName,
 } from "@/lib/design";
+import {
+  COLUMN_OPTIONS,
+  GUTTER_OPTIONS,
+  MARGIN_OPTIONS,
+  ROW_OPTIONS,
+  type GridSpec,
+} from "@/lib/grid";
 import { SAMPLES } from "@/lib/samples";
 import { measure, structureText } from "@/lib/summarize";
 import { showHeading, showHeadline, showKicker } from "@/lib/type";
@@ -76,12 +83,14 @@ export function Studio() {
   const draft = useSyncExternalStore(subscribe, readText, () => "");
   const seed = useSyncExternalStore(subscribe, readCurrentSeed, () => DEFAULT_SEED);
   const [revealGrid, setRevealGrid] = useState(false);
+  const [gridOverride, setGridOverride] = useState<Partial<GridSpec> | null>(null);
   const [saving, setSaving] = useState(false);
   const [exportError, setExportError] = useState("");
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const randomize = useCallback(() => {
     setExportError("");
+    setGridOverride(null);
     writeSeed(randomSeed());
   }, []);
 
@@ -104,7 +113,10 @@ export function Studio() {
   }, [randomize]);
 
   const copy = useMemo(() => structureText(draft, seed), [draft, seed]);
-  const design = useMemo(() => composeDesign(seed), [seed]);
+  const design = useMemo(
+    () => composeDesign(seed, gridOverride ?? undefined),
+    [seed, gridOverride],
+  );
   const counted = measure(draft);
 
   async function savePng() {
@@ -133,7 +145,7 @@ export function Studio() {
   }
 
   const control =
-    "h-11 rounded-none border-[#161616] bg-[#F4F1EA] px-3 text-[12px] font-medium tracking-[0.16em] text-[#161616] uppercase hover:bg-[#161616] hover:text-[#F4F1EA]";
+    "h-11 rounded-none border-[#161616] bg-[#F4F1EA] px-3 text-[13px] font-medium text-[#161616] hover:bg-[#161616] hover:text-[#F4F1EA]";
 
   return (
     <div className="studio flex min-h-dvh flex-col bg-[#D4CFC5] text-[#161616] lg:grid lg:h-dvh lg:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] lg:overflow-hidden">
@@ -144,9 +156,9 @@ export function Studio() {
             <div className="flex items-center gap-3">
               <span className="h-3.5 w-3.5 bg-[#161616]" />
               <span className="h-3.5 w-3.5 rounded-full bg-[#E30613]" />
-              <p className="text-[28px] leading-none font-semibold tracking-[-0.05em]">RASTER</p>
+              <p className="text-[28px] leading-none font-semibold">Raster</p>
             </div>
-            <p className="mt-3 text-[12px] tracking-[0.18em] uppercase">International Typographic Style</p>
+            <p className="mt-3 text-[13px]">International typographic style</p>
             <p className="mt-3 max-w-[36ch] text-[14px] leading-snug">
               Paste any writing. Raster reduces it to a hierarchy and locks that hierarchy to a modular grid.
             </p>
@@ -156,7 +168,7 @@ export function Studio() {
             <Button type="button" className={cn(control, "col-span-2 h-12 bg-[#161616] text-[#F4F1EA] hover:bg-[#E30613]")} onClick={randomize}>
               <span className="mr-2 h-2.5 w-2.5 bg-[#E30613]" />
               Randomize
-              <span className="ml-auto text-[10px] tracking-[0.18em] opacity-70">R</span>
+              <span className="ml-auto text-[11px] opacity-70">R</span>
             </Button>
             <Button
               type="button"
@@ -185,10 +197,10 @@ export function Studio() {
 
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">
-              <Label htmlFor="source" className="text-[11px] tracking-[0.2em] uppercase">
+              <Label htmlFor="source" className="text-[13px]">
                 Source
               </Label>
-              <p className="text-[11px] tracking-[0.14em] text-[#5c564c] uppercase">
+              <p className="text-[13px] text-[#5c564c]">
                 {counted.count} {counted.unit}
               </p>
             </div>
@@ -210,7 +222,7 @@ export function Studio() {
           </div>
 
           <div>
-            <p className="text-[11px] tracking-[0.2em] uppercase">Samples</p>
+            <p className="text-[13px]">Samples</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {SAMPLES.map((sample) => (
                 <Button
@@ -219,6 +231,7 @@ export function Studio() {
                   variant="outline"
                   className={cn(control, "h-9 px-3")}
                   onClick={() => {
+                    setGridOverride(null);
                     writeText(sample.text);
                     writeSeed(randomSeed());
                   }}
@@ -230,19 +243,19 @@ export function Studio() {
           </div>
 
           <section aria-label="Hierarchy">
-            <h2 className="text-[11px] tracking-[0.2em] uppercase">Hierarchy</h2>
+            <h2 className="text-[13px] font-medium">Hierarchy</h2>
             <ol className="mt-3 flex list-none flex-col">
               <Level n="01" label="Kicker" value={showKicker(copy.kicker)} />
-              <Level n="02" label="Headline" value={showHeadline(copy.headline, design.titleCase)} />
+              <Level n="02" label="Headline" value={showHeadline(copy.headline)} />
               <Level n="03" label="Deck" value={copy.deck || "—"} />
               <li className="grid grid-cols-[36px_1fr] gap-3 border-t border-[#161616] py-2">
-                <span className="text-[12px] tracking-[0.12em]">04</span>
+                <span className="text-[13px]">04</span>
                 <div>
-                  <p className="text-[10px] tracking-[0.16em] text-[#5c564c] uppercase">Sections</p>
+                  <p className="text-[12px] text-[#5c564c]">Sections</p>
                   <ol className="mt-2 flex list-none flex-col gap-2">
                     {copy.sections.map((section) => (
                       <li key={section.n}>
-                        <p className="text-[13px] font-medium tracking-[0.04em] uppercase">
+                        <p className="text-[13px] font-medium">
                           {section.n} {showHeading(section.heading)}
                         </p>
                         {section.body ? <p className="text-[13px] leading-snug text-[#3f3c38]">{section.body}</p> : null}
@@ -257,7 +270,39 @@ export function Studio() {
           </section>
 
           <section aria-label="System">
-            <h2 className="text-[11px] tracking-[0.2em] uppercase">System</h2>
+            <h2 className="text-[13px] font-medium">Grid</h2>
+            <div className="mt-3 flex flex-col gap-3">
+              <Choice
+                label="Columns"
+                value={design.spec.columns}
+                options={COLUMN_OPTIONS}
+                onPick={(columns) => setGridOverride({ ...design.spec, columns })}
+              />
+              <Choice
+                label="Rows"
+                value={design.spec.rows}
+                options={ROW_OPTIONS}
+                onPick={(rows) => setGridOverride({ ...design.spec, rows })}
+              />
+              <Choice
+                label="Gap"
+                value={design.spec.gutter}
+                options={GUTTER_OPTIONS}
+                onPick={(gutter) => setGridOverride({ ...design.spec, gutter })}
+              />
+              <Choice
+                label="Margin"
+                value={design.spec.margin}
+                options={MARGIN_OPTIONS}
+                onPick={(margin) => setGridOverride({ ...design.spec, margin })}
+              />
+            </div>
+            <p className="mt-2 text-[12px] text-[#5c564c]">{design.grid}</p>
+            <p className="text-[12px] text-[#5c564c]">{design.division}</p>
+          </section>
+
+          <section aria-label="System">
+            <h2 className="mt-2 text-[13px] font-medium">Ink</h2>
             <div className="mt-3 flex gap-1" aria-hidden>
               {[design.palette.paper, design.palette.ink, design.palette.accent, design.palette.second].map(
                 (swatch, index) => (
@@ -274,21 +319,21 @@ export function Studio() {
               <dd>{shapeName(design.shape)}</dd>
               <dt className="text-[#5c564c]">Texture</dt>
               <dd>{textureName(design.texture)}</dd>
-              <dt className="text-[#5c564c]">Grid</dt>
-              <dd>{design.grid}</dd>
+              <dt className="text-[#5c564c]">Setting</dt>
+              <dd>{design.treatment}</dd>
               <dt className="text-[#5c564c]">Job</dt>
               <dd>{design.job}</dd>
             </dl>
           </section>
 
-          <p className="mt-auto pt-2 text-[11px] leading-relaxed tracking-[0.12em] text-[#5c564c] uppercase">
+          <p className="mt-auto pt-2 text-[12px] leading-relaxed text-[#5c564c]">
             The text stays in this browser. Nothing is uploaded.
           </p>
         </div>
       </aside>
 
       <main className="order-1 flex min-h-0 flex-col lg:order-2 lg:h-dvh">
-        <div className="no-print flex items-center justify-between gap-3 px-4 pt-3 text-[11px] tracking-[0.18em] uppercase sm:px-6">
+        <div className="no-print flex items-center justify-between gap-3 px-4 pt-3 text-[12px] sm:px-6">
           <span>Proof</span>
           <span className="truncate">
             {design.layoutName} · {design.palette.name}
@@ -311,12 +356,44 @@ export function Studio() {
   );
 }
 
+function Choice<T extends number>({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  onPick: (option: T) => void;
+}) {
+  return (
+    <div>
+      <p className="text-[12px] text-[#5c564c]">{label}</p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {options.map((option) => (
+          <Button
+            key={option}
+            type="button"
+            variant="outline"
+            aria-pressed={option === value}
+            className={`h-8 rounded-none border-[#161616] px-2 text-[13px] ${option === value ? "bg-[#161616] text-[#F4F1EA]" : "bg-[#F4F1EA]"}`}
+            onClick={() => onPick(option)}
+          >
+            {option}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Level({ n, label, value }: { n: string; label: string; value: string }) {
   return (
     <li className="grid grid-cols-[36px_1fr] gap-3 border-t border-[#161616] py-2">
-      <span className="text-[12px] tracking-[0.12em]">{n}</span>
+      <span className="text-[13px]">{n}</span>
       <div className="min-w-0">
-        <p className="text-[10px] tracking-[0.16em] text-[#5c564c] uppercase">{label}</p>
+        <p className="text-[12px] text-[#5c564c]">{label}</p>
         <p className="text-[14px] leading-snug">{value}</p>
       </div>
     </li>
