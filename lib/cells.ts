@@ -3,15 +3,20 @@ import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
 import { TYPE_ROLES, type TypeRole } from "./type";
 
-/** Inset so a glyph stays off the rule around its cell. */
+/** Inset so a glyph stays off the rule at the edge of its row. */
 export const CELL_PAD = 4;
 
-/** One em per letter, so a Cyrillic word is not wider than its cell. */
-const WIDTH = 1;
+/**
+ * Wider than a Latin average, so a line wraps before it crosses the right-hand rule.
+ * Cyrillic capitals are the wide case.
+ */
+const WIDTH = 0.78;
 
-export type PlacedLine = {
-  c: number;
-  r: number;
+export type AlignedLine = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
   text: string;
   font: number;
   weight: number;
@@ -20,7 +25,7 @@ export type PlacedLine = {
 const ROLE_ORDER: TypeRole[] = ["display", "title", "text", "note"];
 
 function ladder(role: TypeRole): number[] {
-  const start = ROLE_ORDER.indexOf(role);
+  const start = Math.max(0, ROLE_ORDER.indexOf(role));
   const sizes: number[] = [];
   for (const name of ROLE_ORDER.slice(start)) {
     for (const size of [...TYPE_ROLES[name]].sort((left, right) => right - left)) {
@@ -30,43 +35,29 @@ function ladder(role: TypeRole): number[] {
   return sizes.length ? sizes : [13];
 }
 
-function fits(font: number, innerW: number, innerH: number, word: string): boolean {
-  const line = Math.floor(font * 1.15);
-  if (line > innerH) return false;
-  return Math.max(1, Array.from(word).length) * font * WIDTH <= innerW;
+function widthOf(text: string, font: number): number {
+  return Array.from(text).length * font * WIDTH;
 }
 
-export function fontForCell(role: TypeRole, innerW: number, innerH: number, sample: string): number {
+/** Largest step of the role whose line box fits the row and whose longest word fits the measure. */
+export function fontForRow(role: TypeRole, rowInner: number, measure: number, sample: string): number {
   const word = sample.trim() || "M";
-  const chars = Math.max(1, Array.from(word).length);
-  const cap = Math.max(1, Math.min(Math.floor(innerW / (chars * WIDTH)), Math.floor(innerH / 1.15)));
+  const cap = Math.floor(rowInner / 1.15);
   for (const font of ladder(role)) {
-    if (font <= cap && fits(font, innerW, innerH, word)) return font;
+    if (font > cap) continue;
+    if (widthOf(word, font) > measure) continue;
+    return font;
   }
-  return cap;
+  const byWord = Math.floor(measure / Math.max(1, Array.from(word).length * WIDTH));
+  return Math.max(8, Math.min(cap, byWord));
 }
 
-function cellsOf(zone: Zone, down: boolean): { c: number; r: number }[] {
-  const cells: { c: number; r: number }[] = [];
-  if (down) {
-    for (let c = 0; c < zone.w; c += 1) {
-      for (let r = 0; r < zone.h; r += 1) cells.push({ c: zone.c + c, r: zone.r + r });
-    }
-    return cells;
-  }
-  for (let r = 0; r < zone.h; r += 1) {
-    for (let c = 0; c < zone.w; c += 1) cells.push({ c: zone.c + c, r: zone.r + r });
-  }
-  return cells;
-}
-
-function wrap(words: string[], font: number, innerW: number): string[] {
+function wrap(words: string[], font: number, measure: number): string[] {
   const lines: string[] = [];
   let current = "";
-  const widthOf = (value: string) => Array.from(value).length * font * WIDTH;
   for (const word of words) {
     const next = current ? `${current} ${word}` : word;
-    if (current && widthOf(next) > innerW) {
+    if (current && widthOf(next, font) > measure) {
       lines.push(current);
       current = word;
     } else {
@@ -81,8 +72,15 @@ function longest(words: string[]): string {
   return words.reduce((best, word) => (Array.from(word).length > Array.from(best).length ? word : best), "");
 }
 
+function paragraphsOf(text: string): string[][] {
+  return text
+    .split(/\n+/)
+    .map((part) => part.split(/\s+/).filter(Boolean))
+    .filter((part) => part.length);
+}
+
 function stackGroups(words: string[]): string[][] {
-  if (words.length <= 4) return words.map((word) => [word]);
+  if (words.length <= 4) return [words.slice(0, 1), words.slice(1)].filter((group) => group.length);
   const count = words.length > 9 ? 4 : 3;
   const base = Math.floor(words.length / count);
   let extra = words.length % count;
@@ -98,50 +96,46 @@ function stackGroups(words: string[]): string[][] {
 }
 
 /**
- * One line per cell. The line is sized to the cell, so it does not cross a grid rule.
- * `down` fills a column before the next one, for type that runs vertically.
+ * Flowing lines across the whole zone.
+ * Each line occupies one row, so a horizontal rule falls between lines.
+ * The left and right edges are the outer columns of the zone.
  */
-export function flowTextOnGrid(
+export function alignText(
   zone: Zone,
   geom: GridGeom,
   text: string,
   role: TypeRole,
   play: TypePlay = "solid",
-  down = false,
-): PlacedLine[] {
-  const innerW = geom.colW - CELL_PAD * 2;
-  const innerH = geom.rowH - CELL_PAD * 2;
-  const cells = cellsOf(zone, down);
-  const paragraphs = text
-    .split(/\n+/)
-    .map((part) => part.split(/\s+/).filter(Boolean))
-    .filter((part) => part.length);
+): AlignedLine[] {
+  const left = (geom.colX[zone.c] ?? 0) + CELL_PAD;
+  const measure = geom.spanW(zone.c, zone.w) - CELL_PAD * 2;
+  const rowInner = geom.rowH - CELL_PAD * 2;
+  const paragraphs = paragraphsOf(text);
   const words = paragraphs.flat();
-  if (!words.length || !cells.length || innerW < 8 || innerH < 8) return [];
+  if (!words.length || zone.h < 1 || measure < 8 || rowInner < 8) return [];
 
-  const lines: { text: string; font: number; weight: number }[] = [];
-  if (down) {
-    const font = fontForCell(role, innerW, innerH, longest(words));
-    for (const word of words) lines.push({ text: word, font, weight: role === "display" ? 600 : 500 });
-  } else if ((play === "scale" || play === "stack") && words.length > 1) {
+  const logical: { text: string; font: number; weight: number }[] = [];
+  if ((play === "scale" || play === "stack") && words.length > 1) {
     const groups = play === "scale" ? [[words[0]], words.slice(1)] : stackGroups(words);
     groups.forEach((group, index) => {
       const groupRole: TypeRole = index === 0 ? "display" : "title";
-      const font = fontForCell(groupRole, innerW, innerH, longest(group));
+      const font = fontForRow(groupRole, rowInner, measure, longest(group));
       const weight = index === 0 ? 600 : 500;
-      for (const line of wrap(group, font, innerW)) lines.push({ text: line, font, weight });
+      for (const line of wrap(group, font, measure)) logical.push({ text: line, font, weight });
     });
   } else {
-    const font = fontForCell(role, innerW, innerH, longest(words));
+    const font = fontForRow(role, rowInner, measure, longest(words));
     const weight = role === "display" || role === "title" ? 600 : 400;
     for (const para of paragraphs) {
-      for (const line of wrap(para, font, innerW)) lines.push({ text: line, font, weight });
+      for (const line of wrap(para, font, measure)) logical.push({ text: line, font, weight });
     }
   }
 
-  return lines.slice(0, cells.length).map((line, index) => ({
-    c: cells[index].c,
-    r: cells[index].r,
+  return logical.slice(0, zone.h).map((line, index) => ({
+    left,
+    top: (geom.rowY[zone.r + index] ?? 0) + CELL_PAD,
+    width: measure,
+    height: rowInner,
     text: line.text,
     font: line.font,
     weight: line.weight,

@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { CELL_PAD, flowTextOnGrid } from "@/lib/cells";
+import { CELL_PAD, alignText } from "@/lib/cells";
 import type { TypePlay } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
 import { chooseTypeSize, TYPE_ROLES, type TypeRole } from "@/lib/type";
@@ -55,7 +55,7 @@ function toneColors(tone: Zone["tone"], palette: ReturnType<typeof usePoster>["d
   return { background: "transparent", color: palette.ink };
 }
 
-/** Each line sits in one cell, sized so it does not cross a grid rule. */
+/** Lines run across the zone. Each line sits on one row, flush to the outer columns. */
 export function CellText({
   zone,
   text,
@@ -75,47 +75,86 @@ export function CellText({
 }) {
   const { design } = usePoster();
   if (!zone || !text) return null;
-  const lines = flowTextOnGrid(zone, design.composition.geom, text, role, play, down);
-  if (!lines.length) return null;
   const geom = design.composition.geom;
   const ink = toneColors(zone.tone, design.palette);
   const paintGround = zone.tone === "accent" || zone.tone === "ink";
+  const left = geom.colX[zone.c] ?? 0;
+  const top = geom.rowY[zone.r] ?? 0;
+  const width = geom.spanW(zone.c, zone.w);
+  const height = geom.spanH(zone.r, zone.h);
+  if (down) {
+    const inner = Math.max(8, geom.colW - CELL_PAD * 2);
+    const font = Math.min(TYPE_ROLES.display[0], Math.floor(inner / 1.15));
+    return (
+      <div
+        style={{
+          position: "absolute",
+          left,
+          top,
+          width,
+          height,
+          padding: CELL_PAD,
+          boxSizing: "border-box",
+          overflow: "hidden",
+          background: paintGround ? ink.background : "transparent",
+          color: ink.color,
+          fontFamily: family,
+          fontWeight: 600,
+          fontSize: font,
+          lineHeight: 1.15,
+          writingMode: "vertical-rl",
+        }}
+      >
+        {text}
+      </div>
+    );
+  }
+  const lines = alignText(zone, geom, text, role, play);
+  if (!lines.length) return null;
   return (
     <>
-      {lines.map((line) => {
-        const words = line.text.split(/(\s+)/);
-        return (
-          <div
-            key={`${line.c}-${line.r}-${line.text}`}
-            style={{
-              position: "absolute",
-              left: geom.colX[line.c],
-              top: geom.rowY[line.r],
-              width: geom.colW,
-              height: geom.rowH,
-              padding: CELL_PAD,
-              boxSizing: "border-box",
-              overflow: "hidden",
-              background: paintGround ? ink.background : "transparent",
-              color: ink.color,
-              fontFamily: family,
-              fontWeight: line.weight,
-              fontSize: line.font,
-              lineHeight: `${Math.max(1, Math.floor(line.font * 1.15))}px`,
-            }}
-          >
-            {words.map((word, index) =>
-              spot && word === spot ? (
-                <span key={`${word}-${index}`} style={{ color: design.palette.accent }}>
-                  {word}
-                </span>
-              ) : (
-                <span key={`${word}-${index}`}>{word}</span>
-              ),
-            )}
-          </div>
-        );
-      })}
+      {paintGround ? (
+        <div
+          style={{
+            position: "absolute",
+            left,
+            top,
+            width,
+            height,
+            background: ink.background,
+          }}
+        />
+      ) : null}
+      {lines.map((line, index) => (
+        <div
+          key={`${line.top}-${index}`}
+          style={{
+            position: "absolute",
+            left: line.left - CELL_PAD,
+            top: line.top - CELL_PAD,
+            width: line.width + CELL_PAD * 2,
+            height: geom.rowH,
+            padding: CELL_PAD,
+            boxSizing: "border-box",
+            overflow: "hidden",
+            color: ink.color,
+            fontFamily: family,
+            fontWeight: line.weight,
+            fontSize: line.font,
+            lineHeight: `${Math.max(1, Math.floor(line.font * 1.15))}px`,
+          }}
+        >
+          {line.text.split(/(\s+)/).map((word, wordIndex) =>
+            spot && word === spot ? (
+              <span key={`${word}-${wordIndex}`} style={{ color: design.palette.accent }}>
+                {word}
+              </span>
+            ) : (
+              <span key={`${word}-${wordIndex}`}>{word}</span>
+            ),
+          )}
+        </div>
+      ))}
     </>
   );
 }

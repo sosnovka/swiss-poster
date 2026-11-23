@@ -1,4 +1,4 @@
-import { CELL_PAD, flowTextOnGrid } from "./cells";
+import { CELL_PAD, alignText } from "./cells";
 import type { Design, Palette, TypePlay } from "./design";
 import type { Treatment, Zone } from "./engine";
 import type { GridGeom } from "./grid";
@@ -15,20 +15,26 @@ function paintZone(
   down = false,
 ): string {
   const geom = design.composition.geom;
-  const lines = flowTextOnGrid(zone, geom, text, role, play, down);
+  const lines = down
+    ? []
+    : alignText(zone, geom, text, role, play);
   const ink = colorsFor(zone.tone, design.palette);
   const ground = zone.tone === "accent" || zone.tone === "ink";
-  return lines
-    .map((line) => {
-      const left = geom.colX[line.c] ?? 0;
-      const top = geom.rowY[line.r] ?? 0;
-      const box = { left, top, width: geom.colW, height: geom.rowH };
-      const x = left + CELL_PAD;
-      const y = top + CELL_PAD + line.font * 0.8;
-      const background = ground ? rect(box, ink.background) : "";
-      return `${background}<text x="${num(x)}" y="${num(y)}" font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${xml(line.text)}</text>`;
-    })
-    .join("");
+  const frame = frameOf(zone, geom);
+  const background = ground ? rect(frame, ink.background) : "";
+  if (down) {
+    const font = Math.min(48, Math.max(13, Math.floor((geom.colW - CELL_PAD * 2) / 1.15)));
+    return `${background}<text font-family="${FONT}" font-size="${font}" font-weight="600" fill="${xml(ink.color)}" transform="translate(${num(frame.left + frame.width - CELL_PAD)} ${num(frame.top + CELL_PAD)}) rotate(90)">${xml(text)}</text>`;
+  }
+  return (
+    background +
+    lines
+      .map((line) => {
+        const y = line.top + line.font * 0.8;
+        return `<text x="${num(line.left)}" y="${num(y)}" font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${xml(line.text)}</text>`;
+      })
+      .join("")
+  );
 }
 
 type Box = { left: number; top: number; width: number; height: number };
