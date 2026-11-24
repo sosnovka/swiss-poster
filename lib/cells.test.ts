@@ -29,4 +29,13 @@ describe("text blocks on the grid", () => {
     assert.ok(blocks[1].text.startsWith("poster"));
     assert.equal(blocks[1].top, geom.rowY[zone.r + 2]);
   });
+
+  it("does not lay a second line across a cropped word", () => {
+    const geom = gridGeometry(specFromRatios(8, "optical", 1 / 4, "square"));
+    const zone: Zone = { c: 0, r: 0, w: 4, h: 4 };
+    const blocks = alignText(zone, geom, "Form follows the grid", "display", "scale", true);
+    assert.equal(blocks.length, 1);
+    assert.equal(blocks[0].text, "Form");
+    assert.equal(blocks[0].crop, true);
+  });
 });

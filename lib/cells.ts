@@ -266,6 +266,8 @@ export function alignText(
     if (block) blocks.push(block);
     cursor += rows[index] ?? 1;
   });
+  // A cropped word already fills the field. A second line through it is just a bar.
+  if (blocks[0]?.crop) return [blocks[0]];
   return blocks;
 }
 
