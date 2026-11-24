@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { CELL_PAD, alignText, flowHeight, lineBox, visibleLines } from "@/lib/cells";
+import { CELL_PAD, alignText, capLift, flowHeight, lineBox, stemInset, visibleLines } from "@/lib/cells";
 import { paintBox } from "@/lib/marks";
 import type { TypePlay } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
@@ -106,7 +106,7 @@ export function CellText({
             top,
             width,
             height,
-            padding: CELL_PAD,
+            padding: 0,
             boxSizing: "border-box",
             overflow: "hidden",
             color: ink.color,
@@ -125,12 +125,14 @@ export function CellText({
   const lines = alignText(zone, geom, text, role, play, crop, maxFont);
   if (!lines.length) return null;
   const clipY = clipRow != null ? geom.rowY[clipRow] : undefined;
+  const tight = family.includes("--font-display") || family.includes("--font-tight");
+  const bearing = stemInset(tight);
   return (
     <>
       {lines.map((line, index) => {
         const shown = line.flow ? visibleLines(line, clipY) : null;
         if (shown && !shown.length) return null;
-        const linePx = lineBox(line.font, line.leading);
+        const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
         const painted = shown ? flowHeight(line, clipY) : line.height;
         return (
           <div
@@ -141,7 +143,7 @@ export function CellText({
               top: line.top,
               width: line.crop ? geom.width - line.left : line.width,
               height: line.crop ? line.height : painted,
-              padding: CELL_PAD,
+              padding: 0,
               boxSizing: "border-box",
               overflow: line.crop ? "visible" : "hidden",
               background: paintGround ? ink.background : line.flow ? design.palette.paper : "transparent",
@@ -153,21 +155,28 @@ export function CellText({
               whiteSpace: line.crop ? "nowrap" : "normal",
             }}
           >
-            {shown
-              ? shown.map((content, lineIndex) => (
-                  <div key={lineIndex} style={{ height: linePx, lineHeight: `${linePx}px`, whiteSpace: "pre" }}>
-                    {content}
-                  </div>
-                ))
-              : line.text.split(/(\s+)/).map((word, wordIndex) =>
-                  spot && word === spot ? (
-                    <span key={`${word}-${wordIndex}`} style={{ color: design.palette.accent }}>
-                      {word}
-                    </span>
-                  ) : (
-                    <span key={`${word}-${wordIndex}`}>{word}</span>
-                  ),
-                )}
+            <div
+              style={{
+                marginTop: -capLift(line.font, linePx),
+                marginLeft: -bearing * line.font,
+              }}
+            >
+              {shown
+                ? shown.map((content, lineIndex) => (
+                    <div key={lineIndex} style={{ height: linePx, lineHeight: `${linePx}px`, whiteSpace: "pre" }}>
+                      {content}
+                    </div>
+                  ))
+                : line.text.split(/(\s+)/).map((word, wordIndex) =>
+                    spot && word === spot ? (
+                      <span key={`${word}-${wordIndex}`} style={{ color: design.palette.accent }}>
+                        {word}
+                      </span>
+                    ) : (
+                      <span key={`${word}-${wordIndex}`}>{word}</span>
+                    ),
+                  )}
+            </div>
           </div>
         );
       })}

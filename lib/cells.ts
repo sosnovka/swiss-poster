@@ -3,8 +3,24 @@ import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
 import { TYPE_ROLES, type TypeRole } from "./type";
 
-/** Inset so a glyph stays off the rule at the edge of the block. */
-export const CELL_PAD = 6;
+/**
+ * No inset. A capital's top and the left stem sit on the grid line.
+ * The line box still has empty space above the cap; callers pull the glyphs up by CAP_GAP.
+ */
+export const CELL_PAD = 0;
+
+/** Cap top, below the top of a line-height:1 box, as a fraction of the em. Measured on Inter and Inter Tight. */
+export const CAP_GAP = 0.13;
+
+/** Distance from the layout origin to the left edge of a capital, as a fraction of the em. */
+export function stemInset(tight: boolean): number {
+  return tight ? 0.05 : 0.08;
+}
+
+/** How far to lift a line so its cap height meets the top of the block. */
+export function capLift(font: number, linePx: number): number {
+  return Math.max(0, (linePx - font) / 2) + CAP_GAP * font;
+}
 
 /** Wider than a Latin average, so a line wraps before the right-hand rule. */
 const WIDTH = 0.85;

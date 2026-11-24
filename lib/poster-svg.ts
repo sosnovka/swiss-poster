@@ -1,4 +1,4 @@
-import { CELL_PAD, alignText, flowHeight, lineBox, visibleLines, wrapLines } from "./cells";
+import { CELL_PAD, alignText, flowHeight, lineBox, stemInset, visibleLines, wrapLines } from "./cells";
 import type { Design, Palette } from "./design";
 import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
@@ -41,10 +41,11 @@ function paintPlacement(item: Placement, design: Design): string {
                 design.palette.paper,
               )
             : "";
+        const bearing = stemInset(item.face === "display");
         const tspans = shown
           .map((content, index) => {
-            const y = line.top + CELL_PAD + line.font * 0.8 + index * linePx;
-            return `<tspan x="${num(line.left + CELL_PAD)}" y="${num(y)}">${xml(content)}</tspan>`;
+            const y = line.top + 0.735 * line.font + index * linePx;
+            return `<tspan x="${num(line.left - bearing * line.font)}" y="${num(y)}">${xml(content)}</tspan>`;
           })
           .join("");
         return `${plate}<text font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
