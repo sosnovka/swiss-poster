@@ -185,7 +185,6 @@ function makeBlock(
   const innerW = box.width - CELL_PAD * 2;
   const innerH = box.height - CELL_PAD * 2;
   if (innerW < 8 || innerH < 8) return null;
-  if (role === "display") box.width = Math.max(box.width, geom.width - box.left);
   const leading = leadingFor(role);
   const flow = role === "text" || role === "note";
   return {
@@ -286,7 +285,8 @@ function clearStack(blocks: TextBlock[], geom: GridGeom): TextBlock[] {
     const copy = { ...block };
     if (copy.top < floor - 1) {
       const row = rowTopAfter(geom, floor);
-      copy.top = row ?? floor;
+      if (row == null) break;
+      copy.top = row;
     }
     next.push(copy);
     floor = copy.top + measureInk(copy, geom.width).height;

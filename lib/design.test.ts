@@ -68,7 +68,12 @@ describe("poster system", () => {
     }
     assert.deepEqual(problems, []);
     assert.ok(contrasted >= 20);
-    assert.ok(kinds.has("circle") || kinds.has("ring") || kinds.has("quarter"));
+    assert.ok(kinds.has("circle") || kinds.has("ring") || kinds.has("dots"));
+    assert.equal(kinds.has("quarter") || kinds.has("arc"), false);
+    for (let seed = 1; seed <= 160; seed += 1) {
+      const rectangles = composeDesign(seed).graphics.filter((graphic) => graphic.kind === "square" || graphic.kind === "bar");
+      assert.ok(rectangles.length <= 1, `${seed} has ${rectangles.length} rectangles`);
+    }
     assert.deepEqual([...plays].sort(), [...TYPE_PLAYS].sort());
   });
 

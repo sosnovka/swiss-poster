@@ -143,8 +143,10 @@ export function paintedZone(item: Placement, geom: GridGeom): Zone {
   for (const block of blocks) {
     const ink = measureInk(block, geom.width, clipY);
     if (ink.height <= 0) continue;
-    bottom = Math.max(bottom, Math.min(clipY ?? geom.height, block.top + ink.height));
-    right = Math.max(right, Math.min(geom.width, block.left + ink.width));
+    const inkBottom = block.flow || block.crop ? block.top + ink.height : Math.min(block.top + ink.height, block.top + block.height);
+    bottom = Math.max(bottom, Math.min(clipY ?? geom.height, inkBottom));
+    const inkRight = block.crop ? block.left + ink.width : Math.min(block.left + ink.width, block.left + block.width);
+    right = Math.max(right, Math.min(geom.width, inkRight));
   }
   const endRow = Math.min(geom.spec.rows, Math.max(item.zone.r + item.zone.h, rowAfter(geom, bottom)));
   const endCol = Math.min(geom.spec.columns, Math.max(item.zone.c + item.zone.w, columnAfter(geom, right)));
@@ -516,7 +518,25 @@ function sectionPlacements(zone: Zone, copy: Hierarchy, design: Design): Placeme
       return [label, ...body];
     });
   }
-  return splitDown(zone, parts.length).flatMap((piece, index) => piecePlacements({ ...piece, tone: zone.tone }, parts[index], `row-${index}`));
+  return splitDown(zone, parts.length).flatMap((piece, index) => {
+    const section = parts[index];
+    if (!section) return [];
+    if (piece.w < 3) return piecePlacements({ ...piece, tone: zone.tone }, section, `row-${index}`);
+    const body = piecePlacements({ ...piece, c: piece.c + 1, w: piece.w - 1, tone: zone.tone }, section, `row-${index}`);
+    const label: Placement = {
+      id: `sections-${section.n}-n`,
+      group: "sections",
+      zone: { c: piece.c, r: piece.r, w: 1, h: 1, tone: zone.tone },
+      text: section.n,
+      role: "note",
+      play: "solid",
+      down: false,
+      crop: false,
+      face: "sans",
+      anchor: false,
+    };
+    return [label, ...body];
+  });
 }
 
 function piecePlacements(zone: Zone, section: Section, suffix: string, compact = false): Placement[] {

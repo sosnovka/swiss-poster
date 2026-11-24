@@ -29,9 +29,8 @@ function paintPlacement(item: Placement, design: Design): string {
     lines
       .map((line, index) => {
         const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
-        const shown = visibleLines(line, line.flow || clipY != null ? clipY : undefined);
-        const bleed = (line.crop || item.role === "display") && clipY == null;
-        const visible = bleed || item.role === "title" ? shown : shown.slice(0, Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx)));
+        const limit = line.crop ? clipY : (clipY ?? line.top + line.height);
+        const visible = visibleLines(line, limit);
         if (!visible.length) return "";
         const plate =
           line.flow && !ground
@@ -48,11 +47,22 @@ function paintPlacement(item: Placement, design: Design): string {
           })
           .join("");
         const clipId = `type-${item.id}-${index}`.replace(/[^a-zA-Z0-9_-]/g, "");
-        const clip = bleed
+        const clip = line.crop
           ? ""
           : `<clipPath id="${clipId}"><rect x="${num(line.left)}" y="${num(line.top)}" width="${num(line.width)}" height="${num(Math.max(line.height, visible.length * linePx))}"/></clipPath>`;
-        const clipped = bleed ? "" : ` clip-path="url(#${clipId})"`;
-        return `${clip}${plate}<text${clipped} font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
+        const clipped = line.crop ? "" : ` clip-path="url(#${clipId})"`;
+        const beat = /^\d{2}$/.test(item.text.trim())
+          ? rect(
+              {
+                left: line.left + line.font * 1.6,
+                top: line.top + line.font * 0.28,
+                width: Math.max(18, Math.min(line.width * 0.42, line.font * 1.7)),
+                height: Math.max(5, line.font * 0.22),
+              },
+              design.palette.ink,
+            )
+          : "";
+        return `${clip}${plate}${beat}<text${clipped} font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
       })
       .join("")
   );
@@ -88,25 +98,21 @@ function rect(box: Box, fill: string): string {
 
 function motif(graphic: Graphic, geom: GridGeom, palette: Palette): string {
   const fill = palette[graphic.fill];
-  const second = palette.second;
   if (graphic.kind === "square" || graphic.kind === "bar") return rect(paintBox(graphic, geom), fill);
   const frame = curvedBox(graphic, geom);
-  const corner = graphic.corner ?? "bl";
-  const quarter = {
-    tl: "M0,0 H100 A100,100 0 0 1 0,100 Z",
-    tr: "M100,0 H0 A100,100 0 0 0 100,100 Z",
-    bl: "M0,100 H100 A100,100 0 0 0 0,0 Z",
-    br: "M100,100 H0 A100,100 0 0 1 100,0 Z",
-  }[corner];
+  const dots = Array.from({ length: 8 }, (_, row) =>
+    Array.from({ length: 8 }, (_, column) => {
+      const cx = 8 + column * 12;
+      const cy = 8 + row * 12;
+      return (cx - 50) ** 2 + (cy - 50) ** 2 <= 46 ** 2 ? `<circle cx="${cx}" cy="${cy}" r="2.2" fill="${xml(fill)}" />` : "";
+    }).join(""),
+  ).join("");
   const body =
-    graphic.kind === "circle"
-      ? `<circle cx="50" cy="50" r="50" fill="${xml(fill)}" />`
-      : graphic.kind === "ring"
-        ? `<circle cx="50" cy="50" r="36" fill="none" stroke="${xml(fill)}" stroke-width="14" />`
-        : graphic.kind === "quarter"
-          ? `<path d="${quarter}" fill="${xml(fill)}" />`
-          : `<path d="M14,86 A68,68 0 0 1 86,14" fill="none" stroke="${xml(fill)}" stroke-width="12" />
-             <path d="M30,86 A52,52 0 0 1 86,30" fill="none" stroke="${xml(second)}" stroke-width="3" />`;
+    graphic.kind === "ring"
+      ? `<circle cx="50" cy="50" r="36" fill="none" stroke="${xml(fill)}" stroke-width="14" />`
+      : graphic.kind === "dots"
+        ? dots
+        : `<circle cx="50" cy="50" r="50" fill="${xml(fill)}" />`;
   const scale = frame.width / 100;
   return `<g transform="translate(${num(frame.left)} ${num(frame.top)}) scale(${num(scale)})">${body}</g>`;
 }

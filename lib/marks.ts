@@ -2,8 +2,8 @@ import type { Composition, Zone } from "./engine";
 import type { GridGeom } from "./grid";
 import { mulberry32 } from "./prng";
 
-/** Single motifs. A poster may hold more than one, but only at contrasting sizes and positions. */
-export const MARK_KINDS = ["circle", "ring", "quarter", "arc", "square", "bar"] as const;
+/** Whole circles and dots, plus one rectangle. No arcs or quarter-circles. */
+export const MARK_KINDS = ["circle", "ring", "dots", "square", "bar"] as const;
 
 export type MarkKind = (typeof MARK_KINDS)[number];
 
@@ -21,7 +21,7 @@ export type Graphic = {
   crop?: number;
 };
 
-const MOTIFS = ["circle", "ring", "quarter", "arc"] as const;
+const MOTIFS = ["circle", "ring", "dots"] as const;
 
 export type BleedSide = "left" | "right" | "top" | "bottom";
 
@@ -49,8 +49,8 @@ export function paintBox(
 }
 
 /**
- * A full circle, ring, quarter, or arc. It sits on the grid, and if it bleeds
- * it runs toward the page. Nothing clips it to the cell; only the sheet edge can.
+ * A whole circle, ring, or field of dots. It sits on the grid, and if it bleeds
+ * it runs toward the page. Nothing clips it into an arc; only the sheet edge can.
  */
 export function curvedBox(
   source: { c: number; r: number; w: number; h: number; bleed?: Zone["bleed"] },
@@ -86,20 +86,11 @@ function chooseBleed(
   return rand() < 0.75 ? nearest : (sides[Math.floor(rand() * sides.length)] ?? nearest);
 }
 
-function cornerFor(side: BleedSide, box: { c: number; r: number }, columns: number, rows: number): Graphic["corner"] {
-  const lower = box.r > rows / 2;
-  const right = box.c > columns / 2;
-  if (side === "right") return lower ? "bl" : "tl";
-  if (side === "left") return lower ? "br" : "tr";
-  if (side === "bottom") return right ? "tr" : "tl";
-  return right ? "br" : "bl";
-}
-
 function release(graphic: Graphic, columns: number, rows: number, rand: () => number): Graphic {
   if (graphic.role !== "figure") return graphic;
   const side = chooseBleed(graphic, columns, rows, rand);
   if (!side) return graphic;
-  return { ...graphic, bleed: [side], crop: 1, corner: graphic.kind === "quarter" ? cornerFor(side, graphic, columns, rows) : graphic.corner };
+  return { ...graphic, bleed: [side], crop: 1, corner: graphic.corner };
 }
 
 function area(box: { w: number; h: number }): number {
@@ -149,9 +140,9 @@ function placeMotif(stage: Zone, span: number, place: "upper" | "lower", alignEn
 }
 
 /**
- * One large field, then at most two motifs.
+ * One rectangle at most — the color field — then whole circles or dots.
  * The motifs are much smaller than the field and sit at opposite ends of it.
- * A small stage gets one shape and nothing else.
+ * A small stage gets one circle and nothing else.
  */
 export function generateGraphics(seed: number, composition: Composition, dramatic = false): Graphic[] {
   const rand = mulberry32(seed + 17);
@@ -204,27 +195,6 @@ export function generateGraphics(seed: number, composition: Composition, dramati
           corner: "bl",
         }),
       ];
-
-  if (fromField && stage.w >= 4 && stage.h >= 8) {
-    const width = Math.max(2, Math.round(stage.w * (rand() > 0.5 ? 0.62 : 0.5)));
-    if (width < stage.w) {
-      const alignEnd = rand() > 0.5;
-      const bar = {
-        c: alignEnd ? stage.c + stage.w - width : stage.c,
-        r: stage.r,
-        w: width,
-        h: stage.h,
-      };
-      const side = chooseBleed(bar, columns, rows, rand);
-      graphics.push({
-        kind: "square",
-        ...bar,
-        fill: "second",
-        role: "field",
-        bleed: side ? [side] : undefined,
-      });
-    }
-  }
 
   const span = motifSpan(stage);
   if (span == null) return graphics;

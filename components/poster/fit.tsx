@@ -129,11 +129,12 @@ export function CellText({
   return (
     <>
       {lines.map((line, index) => {
-        const shown = line.flow || clipY != null ? visibleLines(line, clipY) : null;
-        if (shown && !shown.length) return null;
+        const limit = line.crop ? undefined : (clipY ?? line.top + line.height);
+        const shown = visibleLines(line, limit);
+        if (!shown.length) return null;
         const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
-        const painted = shown ? shown.length * linePx : line.height;
-        const bleed = (line.crop || role === "display") && clipY == null;
+        const painted = shown.length * linePx;
+        const bleed = line.crop && clipY == null;
         return (
           <div
             key={`${line.top}-${index}`}
@@ -141,8 +142,8 @@ export function CellText({
               position: "absolute",
               left: line.left,
               top: line.top,
-              width: line.width,
-              height: bleed || role === "title" ? "auto" : painted,
+              width: line.crop ? Math.max(line.width, geom.width - line.left) : line.width,
+              height: bleed ? "auto" : painted,
               padding: 0,
               boxSizing: "border-box",
               overflow: bleed ? "visible" : "hidden",
@@ -161,6 +162,19 @@ export function CellText({
                 marginLeft: -bearing * line.font,
               }}
             >
+              {/^\d{2}$/.test(text.trim()) ? (
+                <div
+                  aria-hidden
+                  style={{
+                    position: "absolute",
+                    left: line.font * 1.6,
+                    top: line.font * 0.28,
+                    width: Math.max(18, Math.min(line.width * 0.42, line.font * 1.7)),
+                    height: Math.max(5, line.font * 0.22),
+                    background: design.palette.ink,
+                  }}
+                />
+              ) : null}
               {shown
                 ? shown.map((content, lineIndex) => (
                     <div key={lineIndex} style={{ height: linePx, lineHeight: `${linePx}px`, whiteSpace: "pre" }}>

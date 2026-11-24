@@ -102,7 +102,7 @@ describe("paragraphs that run past their row", () => {
     }
   });
 
-  it("moves the line under a headline that wraps past its rows", () => {
+  it("keeps a headline inside its rows so it does not cover the line below", () => {
     const geom = gridGeometry(specFromRatios(6, "even", 1 / 6, "square", "square"));
     const headline = block({
       id: "headline",
@@ -117,7 +117,7 @@ describe("paragraphs that run past their row", () => {
       text: "Align every line to a grid you could redraw from memory",
       role: "text",
     });
-    assert.ok(paintedZone(headline, geom).h > headline.zone.h);
+    assert.ok(paintedZone(headline, geom).h <= headline.zone.h + 1);
     const settled = settlePlacements([headline, section], geom);
     assert.deepEqual(clashes(settled, geom), []);
     const body = settled.find((item) => item.id === "section");
