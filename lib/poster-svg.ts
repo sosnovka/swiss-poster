@@ -1,4 +1,4 @@
-import { CELL_PAD, alignText, flowHeight, lineBox, stemInset, visibleLines, wrapLines } from "./cells";
+import { CELL_PAD, alignText, flowHeight, lineBox, stemInset, visibleLines } from "./cells";
 import { TYPE_ROLES } from "./type";
 import type { Design, Palette } from "./design";
 import type { Zone } from "./engine";
@@ -27,14 +27,11 @@ function paintPlacement(item: Placement, design: Design): string {
   return (
     background +
     lines
-      .map((line) => {
-        const linePx = lineBox(line.font, line.leading);
-        const open = line.crop || item.role === "display" || item.role === "title";
-        const measure = open ? Math.max(line.width, geom.width - line.left) : line.width;
-        const shown = line.flow
-          ? visibleLines(line, clipY)
-          : wrapLines(line.text, line.font, Math.max(1, measure - CELL_PAD * 2));
-        const visible = open ? shown : shown.slice(0, Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx)));
+      .map((line, index) => {
+        const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
+        const shown = visibleLines(line, line.flow || clipY != null ? clipY : undefined);
+        const bleed = (line.crop || item.role === "display") && clipY == null;
+        const visible = bleed || item.role === "title" ? shown : shown.slice(0, Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx)));
         if (!visible.length) return "";
         const plate =
           line.flow && !ground
@@ -45,12 +42,17 @@ function paintPlacement(item: Placement, design: Design): string {
             : "";
         const bearing = stemInset(item.face === "display");
         const tspans = visible
-          .map((content, index) => {
-            const y = line.top + 0.735 * line.font + index * linePx;
+          .map((content, lineIndex) => {
+            const y = line.top + 0.735 * line.font + lineIndex * linePx;
             return `<tspan x="${num(line.left - bearing * line.font)}" y="${num(y)}">${xml(content)}</tspan>`;
           })
           .join("");
-        return `${plate}<text font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
+        const clipId = `type-${item.id}-${index}`.replace(/[^a-zA-Z0-9_-]/g, "");
+        const clip = bleed
+          ? ""
+          : `<clipPath id="${clipId}"><rect x="${num(line.left)}" y="${num(line.top)}" width="${num(line.width)}" height="${num(Math.max(line.height, visible.length * linePx))}"/></clipPath>`;
+        const clipped = bleed ? "" : ` clip-path="url(#${clipId})"`;
+        return `${clip}${plate}<text${clipped} font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
       })
       .join("")
   );

@@ -1,4 +1,4 @@
-import { CELL_PAD, alignText, flowHeight, fontToFit, visibleLines, wrapLines } from "./cells";
+import { CELL_PAD, alignText, fontToFit, measureInk, visibleLines, wrapLines } from "./cells";
 import type { Design, TypePlay } from "./design";
 import { overlaps, type Treatment, type Zone } from "./engine";
 import type { GridGeom } from "./grid";
@@ -8,8 +8,8 @@ import type { TypeRole } from "./type";
 /**
  * A paragraph keeps its own leading, so it can run past the row it was given.
  * When that paint would land on another text block, the later block moves.
- * If that block is pinned (the headline or the vertical word),
- * the overflow of the paragraph moves instead.
+ * Display and title do the same: their wrapped letters claim the rows they
+ * actually cover, and the type underneath moves clear.
  */
 export type Placement = {
   id: string;
@@ -86,38 +86,73 @@ export function settlePlacements(items: Placement[], geom: GridGeom): Placement[
     }
     if (!changed) break;
   }
-  for (const item of next) {
-    const claim = claimOf(item, geom);
-    if (!claim) continue;
-    const hits = next.filter((other) => other !== item && overlaps(paintedZone(other, geom), claim));
-    if (!hits.length) continue;
-    const stop = Math.min(...hits.map((hit) => hit.zone.r));
-    if (item.role === "display" || item.role === "title") continue;
-    if (fitBefore(item, stop, next, geom)) continue;
-    spill(item, stop, next, geom);
-    const again = claimOf(item, geom);
-    if (!again || !next.some((other) => other !== item && overlaps(paintedZone(other, geom), again))) continue;
-    item.clipRow = Math.min(item.clipRow ?? stop, stop);
+  for (let pass = 0; pass < 4; pass += 1) {
+    let changed = false;
+    for (const item of next) {
+      const claim = claimOf(item, geom);
+      if (!claim) continue;
+      const hits = next.filter((other) => other !== item && overlaps(paintedZone(other, geom), claim));
+      if (!hits.length) continue;
+      const prefer = claim.r + claim.h;
+      if (item.anchor || item.role === "display") {
+        const movable = hits.filter((other) => !other.anchor && other.role !== "display");
+        if (movable.length && (relocateGroups(movable, next, geom, prefer) || relocateMembers(movable, next, geom, prefer))) {
+          changed = true;
+          continue;
+        }
+        const stop = Math.min(...hits.map((hit) => hit.zone.r));
+        if (stop > item.zone.r) {
+          item.clipRow = Math.min(item.clipRow ?? stop, stop);
+          changed = true;
+        }
+        continue;
+      }
+      const pinned = hits.filter((other) => other.anchor || other.role === "display");
+      if (pinned.length) {
+        const floor = Math.max(...pinned.map((other) => paintedZone(other, geom).r + paintedZone(other, geom).h));
+        if (relocateGroups([item], next, geom, floor) || relocateMembers([item], next, geom, floor)) {
+          changed = true;
+          continue;
+        }
+      }
+      const stop = Math.min(...hits.map((hit) => hit.zone.r));
+      if (fitBefore(item, stop, next, geom)) {
+        changed = true;
+        continue;
+      }
+      if (spill(item, stop, next, geom)) changed = true;
+      const again = claimOf(item, geom);
+      if (!again || !next.some((other) => other !== item && overlaps(paintedZone(other, geom), again))) continue;
+      item.clipRow = Math.min(item.clipRow ?? stop, stop);
+      changed = true;
+    }
+    if (!changed) break;
   }
   return next.filter((item) => item.text.trim());
 }
 
-/** Rows the block actually paints, including a paragraph that runs past its zone. */
+/** Rows and columns the glyphs actually cover, including type that wraps past its zone. */
 export function paintedZone(item: Placement, geom: GridGeom): Zone {
   if (item.down || !item.text.trim()) return item.zone;
   const blocks = alignText(item.zone, geom, item.text, item.role, item.play, item.crop);
   const clipY = item.clipRow != null ? geom.rowY[item.clipRow] : undefined;
-  let bottom = geom.rowY[item.zone.r] ?? 0;
-  let flowing = false;
+  const originTop = geom.rowY[item.zone.r] ?? 0;
+  const originLeft = geom.colX[item.zone.c] ?? 0;
+  let bottom = originTop + geom.spanH(item.zone.r, item.zone.h);
+  let right = originLeft + geom.spanW(item.zone.c, item.zone.w);
   for (const block of blocks) {
-    if (!block.flow) continue;
-    flowing = true;
-    bottom = Math.max(bottom, block.top + flowHeight(block, clipY));
+    const ink = measureInk(block, geom.width, clipY);
+    if (ink.height <= 0) continue;
+    bottom = Math.max(bottom, Math.min(clipY ?? geom.height, block.top + ink.height));
+    right = Math.max(right, Math.min(geom.width, block.left + ink.width));
   }
-  if (!flowing) return item.zone;
-  if (clipY != null) bottom = Math.min(bottom, clipY);
-  const end = rowAfter(geom, bottom);
-  return { ...item.zone, h: Math.max(item.zone.h, end - item.zone.r) };
+  const endRow = Math.min(geom.spec.rows, Math.max(item.zone.r + item.zone.h, rowAfter(geom, bottom)));
+  const endCol = Math.min(geom.spec.columns, Math.max(item.zone.c + item.zone.w, columnAfter(geom, right)));
+  return {
+    ...item.zone,
+    w: Math.max(1, endCol - item.zone.c),
+    h: Math.max(1, endRow - item.zone.r),
+  };
 }
 
 function resolve(item: Placement, items: Placement[], geom: GridGeom): boolean {
@@ -125,7 +160,9 @@ function resolve(item: Placement, items: Placement[], geom: GridGeom): boolean {
   const claim = claimOf(item, geom);
   if (!claim) return grew;
   const blocking = () =>
-    items.filter((other) => other !== item && overlaps(other.zone, claim) && other.zone.r >= item.zone.r);
+    items.filter(
+      (other) => other !== item && overlaps(paintedZone(other, geom), claim) && other.zone.r >= item.zone.r,
+    );
   let obstacles = blocking();
   if (!obstacles.length) return grew;
   const prefer = claim.r + claim.h;
@@ -135,6 +172,10 @@ function resolve(item: Placement, items: Placement[], geom: GridGeom): boolean {
   if (movable().length && relocateMembers(movable(), items, geom, prefer) && !blocking().length) return true;
   obstacles = blocking();
   if (!obstacles.length) return true;
+  if (item.role !== "display" && obstacles.every((other) => other.anchor || other.role === "display")) {
+    const floor = Math.max(...obstacles.map((other) => paintedZone(other, geom).r + paintedZone(other, geom).h));
+    if (relocateGroups([item], items, geom, floor) || relocateMembers([item], items, geom, floor)) return true;
+  }
   const stop = Math.min(...obstacles.map((other) => other.zone.r));
   if (fitBefore(item, stop, items, geom)) return true;
   return spill(item, stop, items, geom) || grew;
@@ -148,7 +189,7 @@ function growUp(item: Placement, items: Placement[], geom: GridGeom): boolean {
   let gap = 0;
   while (item.zone.r - gap > 0) {
     const probe: Zone = { c: item.zone.c, r: item.zone.r - gap - 1, w: item.zone.w, h: 1 };
-    if (items.some((other) => other !== item && overlaps(other.zone, probe))) break;
+    if (items.some((other) => other !== item && overlaps(paintedZone(other, geom), probe))) break;
     gap += 1;
   }
   if (gap < 1) return false;
@@ -187,8 +228,8 @@ function slideStack(flow: Placement, claim: Zone, items: Placement[], geom: Grid
   const rows = geom.spec.rows;
   const shifted = moving.map((other) => ({ ...other.zone, r: other.zone.r + delta }));
   if (shifted.some((zone) => zone.r < 0 || zone.r + zone.h > rows)) return false;
-  if (shifted.some((zone) => anchors.some((anchor) => overlaps(zone, anchor.zone)))) return false;
-  if (shifted.some((zone) => still.some((other) => overlaps(zone, other.zone)))) return false;
+  if (shifted.some((zone) => anchors.some((anchor) => overlaps(zone, paintedZone(anchor, geom))))) return false;
+  if (shifted.some((zone) => still.some((other) => overlaps(zone, paintedZone(other, geom))))) return false;
   moving.forEach((other, index) => {
     other.zone = shifted[index];
   });
@@ -370,9 +411,19 @@ function overflows(item: Placement, geom: GridGeom): boolean {
 
 function claimOf(item: Placement, geom: GridGeom): Zone | null {
   const cover = paintedZone(item, geom);
-  const extra = cover.r + cover.h - (item.zone.r + item.zone.h);
-  if (extra < 1) return null;
-  return { c: item.zone.c, r: item.zone.r + item.zone.h, w: item.zone.w, h: extra };
+  const extraH = cover.r + cover.h - (item.zone.r + item.zone.h);
+  const extraW = cover.c + cover.w - (item.zone.c + item.zone.w);
+  if (extraH < 1 && extraW < 1) return null;
+  if (extraW < 1) return { c: cover.c, r: item.zone.r + item.zone.h, w: cover.w, h: extraH };
+  return cover;
+}
+
+function columnAfter(geom: GridGeom, x: number): number {
+  const columns = geom.spec.columns;
+  for (let column = 0; column < columns; column += 1) {
+    if (x <= (geom.colX[column] ?? 0) + 1) return column;
+  }
+  return columns;
 }
 
 function rowAfter(geom: GridGeom, y: number): number {

@@ -22,8 +22,11 @@ export function capLift(font: number, linePx: number): number {
   return Math.max(0, (linePx - font) / 2) + CAP_GAP * font;
 }
 
-/** Wider than a Latin average, so a line wraps before the right-hand rule. */
-const WIDTH = 0.85;
+/**
+ * Advance width of Inter Tight at 600, with a little room so a line wraps
+ * before the column rule. Measured on the roman, not the cap line.
+ */
+const WIDTH = 0.58;
 
 export type TextBlock = {
   left: number;
@@ -81,7 +84,8 @@ export function lineBox(font: number, leading: number): number {
 export function visibleLines(block: TextBlock, clipY?: number): string[] {
   const lines = wrapLines(block.text, block.font, Math.max(1, block.width - CELL_PAD * 2));
   if (clipY == null) return lines;
-  const capacity = Math.max(0, Math.floor((clipY - block.top - CELL_PAD) / lineBox(block.font, block.leading)));
+  const linePx = block.flow ? lineBox(block.font, block.leading) : block.font * block.leading;
+  const capacity = Math.max(0, Math.floor((clipY - block.top - CELL_PAD) / linePx));
   return lines.slice(0, capacity);
 }
 
@@ -89,6 +93,20 @@ export function flowHeight(block: TextBlock, clipY?: number): number {
   const lines = visibleLines(block, clipY);
   if (!lines.length) return 0;
   return CELL_PAD * 2 + lines.length * lineBox(block.font, block.leading);
+}
+
+/** Pixel size of the glyphs as the poster paints them, including a word wider than its column. */
+export function measureInk(block: TextBlock, pageWidth: number, clipY?: number): { width: number; height: number } {
+  const measure = block.crop ? Math.max(block.width, pageWidth - block.left) : block.width;
+  const probe = { ...block, width: measure };
+  const lines = visibleLines(probe, clipY);
+  if (!lines.length) return { width: 0, height: 0 };
+  const linePx = block.flow ? lineBox(block.font, block.leading) : block.font * block.leading;
+  const longest = lines.reduce((max, line) => Math.max(max, Array.from(line).length), 1);
+  return {
+    width: Math.min(Math.max(0, pageWidth - block.left), longest * block.font * WIDTH),
+    height: lines.length * linePx,
+  };
 }
 
 /**
@@ -167,6 +185,7 @@ function makeBlock(
   const innerW = box.width - CELL_PAD * 2;
   const innerH = box.height - CELL_PAD * 2;
   if (innerW < 8 || innerH < 8) return null;
+  if (role === "display") box.width = Math.max(box.width, geom.width - box.left);
   const leading = leadingFor(role);
   const flow = role === "text" || role === "note";
   return {
@@ -245,16 +264,42 @@ export function alignText(
     cursor += rows[index] ?? 1;
   });
   const lead = blocks[0];
-  if (!lead?.crop) return blocks;
-  const rest = blocks
-    .slice(1)
-    .map((block) => block.text)
-    .join(" ")
-    .trim();
-  const row = rowBelowInk(lead, geom, zone);
-  if (!rest || row == null) return [lead];
-  const following = makeBlock({ ...zone, r: row, h: 1 }, geom, 0, 1, rest, "text", 400);
-  return following ? [lead, following] : [lead];
+  if (lead?.crop) {
+    const rest = blocks
+      .slice(1)
+      .map((block) => block.text)
+      .join(" ")
+      .trim();
+    const row = rowBelowInk(lead, geom, zone);
+    if (!rest || row == null) return clearStack([lead], geom);
+    const following = makeBlock({ ...zone, r: row, h: 1 }, geom, 0, 1, rest, "text", 400);
+    return clearStack(following ? [lead, following] : [lead], geom);
+  }
+  return clearStack(blocks, geom);
+}
+
+/** Keep a later line off the glyphs of the line above it. */
+function clearStack(blocks: TextBlock[], geom: GridGeom): TextBlock[] {
+  const next: TextBlock[] = [];
+  let floor = Number.NEGATIVE_INFINITY;
+  for (const block of blocks) {
+    const copy = { ...block };
+    if (copy.top < floor - 1) {
+      const row = rowTopAfter(geom, floor);
+      copy.top = row ?? floor;
+    }
+    next.push(copy);
+    floor = copy.top + measureInk(copy, geom.width).height;
+  }
+  return next;
+}
+
+function rowTopAfter(geom: GridGeom, y: number): number | null {
+  for (let row = 0; row < geom.spec.rows; row += 1) {
+    const top = geom.rowY[row] ?? 0;
+    if (top >= y - 1) return top;
+  }
+  return null;
 }
 
 /** First grid row whose top is clear of the cropped word. */

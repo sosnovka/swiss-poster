@@ -10,7 +10,6 @@ import { specimen, structureText } from "./summarize";
 
 const DECK =
   "Paste any text. It is reduced to a headline, a deck, and numbered sections, then composed on a modular grid.";
-const SHORT = "Paste any text. It is reduced to a headline.";
 
 function block(partial: Partial<Placement> & Pick<Placement, "id" | "zone" | "text" | "role">): Placement {
   return {
@@ -45,7 +44,7 @@ describe("paragraphs that run past their row", () => {
     const deck = block({
       id: "deck",
       zone: { c: 2, r: 2, w: 2, h: 1 },
-      text: SHORT,
+      text: DECK,
       role: "text",
     });
     const heading = block({
@@ -101,6 +100,30 @@ describe("paragraphs that run past their row", () => {
         assert.equal(text.includes(`${design.layoutName}  ·`), false);
       }
     }
+  });
+
+  it("moves the line under a headline that wraps past its rows", () => {
+    const geom = gridGeometry(specFromRatios(6, "even", 1 / 6, "square", "square"));
+    const headline = block({
+      id: "headline",
+      zone: { c: 1, r: 1, w: 4, h: 2 },
+      text: "A poster is an argument you can cross a street",
+      role: "display",
+      anchor: true,
+    });
+    const section = block({
+      id: "section",
+      zone: { c: 1, r: 3, w: 4, h: 2 },
+      text: "Align every line to a grid you could redraw from memory",
+      role: "text",
+    });
+    assert.ok(paintedZone(headline, geom).h > headline.zone.h);
+    const settled = settlePlacements([headline, section], geom);
+    assert.deepEqual(clashes(settled, geom), []);
+    const body = settled.find((item) => item.id === "section");
+    assert.ok(body);
+    assert.match(settled.map((item) => item.text).join(" "), /cross a street/);
+    assert.match(body.text, /redraw from memory/);
   });
 
   it("does not cover later text on composed posters", () => {

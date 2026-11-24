@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { CELL_PAD, alignText, capLift, flowHeight, lineBox, stemInset, visibleLines } from "@/lib/cells";
+import { CELL_PAD, alignText, capLift, lineBox, stemInset, visibleLines } from "@/lib/cells";
 import { paintBox } from "@/lib/marks";
 import type { TypePlay } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
@@ -129,12 +129,11 @@ export function CellText({
   return (
     <>
       {lines.map((line, index) => {
-        const shown = line.flow ? visibleLines(line, clipY) : null;
+        const shown = line.flow || clipY != null ? visibleLines(line, clipY) : null;
         if (shown && !shown.length) return null;
         const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
-        const painted = shown ? flowHeight(line, clipY) : line.height;
-        const open = line.crop || role === "display" || role === "title";
-        const reach = Math.max(line.width, geom.width - line.left);
+        const painted = shown ? shown.length * linePx : line.height;
+        const bleed = (line.crop || role === "display") && clipY == null;
         return (
           <div
             key={`${line.top}-${index}`}
@@ -142,11 +141,11 @@ export function CellText({
               position: "absolute",
               left: line.left,
               top: line.top,
-              width: open ? reach : line.width,
-              height: open ? "auto" : painted,
+              width: line.width,
+              height: bleed || role === "title" ? "auto" : painted,
               padding: 0,
               boxSizing: "border-box",
-              overflow: open ? "visible" : "hidden",
+              overflow: bleed ? "visible" : "hidden",
               background: paintGround ? ink.background : line.flow ? design.palette.paper : "transparent",
               color: ink.color,
               fontFamily: family,
