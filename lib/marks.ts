@@ -229,7 +229,7 @@ export function generateGraphics(seed: number, composition: Composition, dramati
   const span = motifSpan(stage);
   if (span == null) return graphics;
 
-  const places = stage.h >= 8 ? (["upper", "lower"] as const) : (["lower"] as const);
+  const places = stage.h >= 8 && rand() > 0.78 ? (["upper", "lower"] as const) : (["lower"] as const);
   const fills = ["third", "ink"] as const;
   places.forEach((place, index) => {
     const alignEnd = place === "lower";

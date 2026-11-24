@@ -110,7 +110,19 @@ export function composeDesign(
   const rand = mulberry32(seed);
   const palette = generatePalette(seed + paletteSalt * 9973 + 0x51e);
   const layout = ARCHETYPES[Math.floor(rand() * ARCHETYPES.length)];
-  const treatment = TREATMENTS[Math.floor(rand() * TREATMENTS.length)];
+  const treatmentRoll = [
+    "stack",
+    "stack",
+    "marginal",
+    "marginal",
+    "columns",
+    "lead",
+    "blocks",
+    "prose",
+    "captions",
+    "vertical",
+  ] as const;
+  const treatment = treatmentRoll[Math.floor(rand() * treatmentRoll.length)] ?? "stack";
   const division = DIVISIONS[Math.floor(rand() * DIVISIONS.length)];
   const flipX = rand() > 0.5;
   const shape = SHAPES[Math.floor(rand() * SHAPES.length)];

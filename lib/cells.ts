@@ -266,9 +266,26 @@ export function alignText(
     if (block) blocks.push(block);
     cursor += rows[index] ?? 1;
   });
-  // A cropped word already fills the field. A second line through it is just a bar.
-  if (blocks[0]?.crop) return [blocks[0]];
-  return blocks;
+  const lead = blocks[0];
+  if (!lead?.crop) return blocks;
+  const rest = blocks
+    .slice(1)
+    .map((block) => block.text)
+    .join(" ")
+    .trim();
+  const row = rowBelowInk(lead, geom, zone);
+  if (!rest || row == null) return [lead];
+  const following = makeBlock({ ...zone, r: row, h: 1 }, geom, 0, 1, rest, "text", 400, maxFont);
+  return following ? [lead, following] : [lead];
+}
+
+/** First grid row whose top is clear of the cropped word. */
+function rowBelowInk(lead: TextBlock, geom: GridGeom, zone: Zone): number | null {
+  const inkBottom = lead.top + lead.font * 0.75;
+  for (let row = zone.r; row < zone.r + zone.h && row < geom.spec.rows; row += 1) {
+    if ((geom.rowY[row] ?? 0) >= inkBottom - 1) return row;
+  }
+  return null;
 }
 
 /** A lead word big enough to run off the page. The sheet edge crops it, not the grid. */
