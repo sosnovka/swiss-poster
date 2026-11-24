@@ -2,7 +2,7 @@ import { CELL_PAD, alignText, flowHeight, lineBox, stemInset, visibleLines, wrap
 import type { Design, Palette } from "./design";
 import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
-import { motifPlace, paintBox, type BleedSide, type Graphic } from "./marks";
+import { curvedBox, paintBox, type Graphic } from "./marks";
 import { composePlacements, settlePlacements, type Placement } from "./placements";
 import type { Hierarchy } from "./summarize";
 
@@ -82,14 +82,11 @@ function rect(box: Box, fill: string): string {
   return `<rect x="${num(box.left)}" y="${num(box.top)}" width="${num(box.width)}" height="${num(box.height)}" fill="${xml(fill)}" />`;
 }
 
-function motif(graphic: Graphic, geom: GridGeom, palette: Palette, index: number): string {
-  const frame = paintBox(graphic, geom);
+function motif(graphic: Graphic, geom: GridGeom, palette: Palette): string {
   const fill = palette[graphic.fill];
   const second = palette.second;
-  if (graphic.kind === "square" || graphic.kind === "bar") return rect(frame, fill);
-  const side: BleedSide | undefined = graphic.bleed?.length === 1 ? graphic.bleed[0] : undefined;
-  const zoom = !side && graphic.crop && graphic.crop > 1 ? graphic.crop : 1;
-  const place = motifPlace(frame, side, zoom);
+  if (graphic.kind === "square" || graphic.kind === "bar") return rect(paintBox(graphic, geom), fill);
+  const frame = curvedBox(graphic, geom);
   const corner = graphic.corner ?? "bl";
   const quarter = {
     tl: "M0,0 H100 A100,100 0 0 1 0,100 Z",
@@ -106,15 +103,15 @@ function motif(graphic: Graphic, geom: GridGeom, palette: Palette, index: number
           ? `<path d="${quarter}" fill="${xml(fill)}" />`
           : `<path d="M14,86 A68,68 0 0 1 86,14" fill="none" stroke="${xml(fill)}" stroke-width="12" />
              <path d="M30,86 A52,52 0 0 1 86,30" fill="none" stroke="${xml(second)}" stroke-width="3" />`;
-  const id = `shape-${index}`;
-  return `<clipPath id="${id}"><rect x="${num(frame.left)}" y="${num(frame.top)}" width="${num(frame.width)}" height="${num(frame.height)}" /></clipPath><g clip-path="url(#${id})" transform="translate(${num(place.x)} ${num(place.y)}) scale(${num(place.scale)})">${body}</g>`;
+  const scale = frame.width / 100;
+  return `<g transform="translate(${num(frame.left)} ${num(frame.top)}) scale(${num(scale)})">${body}</g>`;
 }
 
 /** Real vectors: rectangles, circles, paths, and editable type. No embedded image. */
 export function posterSvg(design: Design, copy: Hierarchy): string {
   const geom = design.composition.geom;
   const palette = design.palette;
-  const figures = design.graphics.map((graphic, index) => motif(graphic, geom, palette, index)).join("");
+  const figures = design.graphics.map((graphic) => motif(graphic, geom, palette)).join("");
   const blocks = settlePlacements(composePlacements(design, copy), geom).map((item) => paintPlacement(item, design));
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${geom.width}" height="${geom.height}" viewBox="0 0 ${geom.width} ${geom.height}">

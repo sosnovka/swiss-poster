@@ -17,7 +17,7 @@ export type Graphic = {
   role: "field" | "figure";
   bleed?: Zone["bleed"];
   corner?: "tl" | "tr" | "bl" | "br";
-  /** Draw the motif larger than its cell so the sheet or the cell crops it. */
+  /** Kept for older rolls. Curved motifs are drawn whole; the sheet edge is the only crop. */
   crop?: number;
 };
 
@@ -48,28 +48,24 @@ export function paintBox(
   return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
 }
 
-/** One bleed side. The motif pins to the grid on the other sides and runs off this one. */
-export function motifAspect(side?: BleedSide): string {
-  if (side === "right") return "xMinYMid slice";
-  if (side === "left") return "xMaxYMid slice";
-  if (side === "bottom") return "xMidYMin slice";
-  if (side === "top") return "xMidYMax slice";
-  return "xMidYMid meet";
-}
-
-/** Place the 100×100 motif in the paint box the way `motifAspect` does. */
-export function motifPlace(frame: PaintBox, side?: BleedSide, zoom = 1): { x: number; y: number; scale: number } {
-  const scale = ((side ? Math.max(frame.width, frame.height) : Math.min(frame.width, frame.height)) / 100) * zoom;
-  const drawn = 100 * scale;
-  let x = frame.left;
-  let y = frame.top;
-  const xAlign = side === "left" ? "max" : side === "right" ? "min" : "mid";
-  const yAlign = side === "top" ? "max" : side === "bottom" ? "min" : "mid";
-  if (xAlign === "mid") x += (frame.width - drawn) / 2;
-  if (xAlign === "max") x += frame.width - drawn;
-  if (yAlign === "mid") y += (frame.height - drawn) / 2;
-  if (yAlign === "max") y += frame.height - drawn;
-  return { x, y, scale };
+/**
+ * A full circle, ring, quarter, or arc. It sits on the grid, and if it bleeds
+ * it runs toward the page. Nothing clips it to the cell; only the sheet edge can.
+ */
+export function curvedBox(
+  source: { c: number; r: number; w: number; h: number; bleed?: Zone["bleed"] },
+  geom: GridGeom,
+): PaintBox {
+  const grid = paintBox({ ...source, bleed: undefined }, geom);
+  const side = source.bleed?.length === 1 ? source.bleed[0] : undefined;
+  const size = Math.min(grid.width, grid.height);
+  let left = grid.left + (grid.width - size) / 2;
+  let top = grid.top + (grid.height - size) / 2;
+  if (side === "right") left = grid.left;
+  if (side === "left") left = grid.left + grid.width - size;
+  if (side === "bottom") top = grid.top;
+  if (side === "top") top = grid.top + grid.height - size;
+  return { left, top, width: size, height: size };
 }
 
 function chooseBleed(
