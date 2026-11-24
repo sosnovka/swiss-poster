@@ -40,17 +40,8 @@ export type TextBlock = {
   flow?: boolean;
 };
 
-const ROLE_ORDER: TypeRole[] = ["display", "title", "text", "note"];
-
 function ladder(role: TypeRole): number[] {
-  const start = Math.max(0, ROLE_ORDER.indexOf(role));
-  const sizes: number[] = [];
-  for (const name of ROLE_ORDER.slice(start)) {
-    for (const size of [...TYPE_ROLES[name]].sort((left, right) => right - left)) {
-      if (!sizes.includes(size)) sizes.push(size);
-    }
-  }
-  return sizes.length ? sizes : [13];
+  return [TYPE_ROLES[role][0]];
 }
 
 function leadingFor(role: TypeRole): number {
@@ -145,19 +136,8 @@ export function fontToFit(text: string, role: TypeRole, width: number, maxHeight
   return null;
 }
 
-function chooseFont(role: TypeRole, width: number, height: number, text: string, leading: number, flow: boolean, maxFont?: number): number {
-  const chars = Math.max(1, Array.from(text.replace(/\n/g, "")).length);
-  const explicit = text.split("\n").length;
-  const sizes = ladder(role).filter((size) => maxFont == null || size <= maxFont);
-  for (const font of sizes.length ? sizes : [maxFont ?? 13]) {
-    const line = Math.max(1, Math.floor(font * leading));
-    if (!flow && line > height) continue;
-    const perLine = Math.max(1, Math.floor(width / (font * WIDTH)));
-    if (perLine < 1) continue;
-    const needed = Math.max(explicit, Math.ceil(chars / perLine));
-    if (flow || needed <= Math.max(1, Math.floor(height / line))) return font;
-  }
-  return sizes.at(-1) ?? maxFont ?? ladder(role).at(-1) ?? 13;
+function chooseFont(role: TypeRole): number {
+  return TYPE_ROLES[role][0];
 }
 
 function boxOf(zone: Zone, geom: GridGeom, rowStart: number, rowCount: number): Pick<TextBlock, "left" | "top" | "width" | "height"> {
@@ -180,7 +160,6 @@ function makeBlock(
   text: string,
   role: TypeRole,
   weight: number,
-  maxFont?: number,
 ): TextBlock | null {
   const clean = text.trim();
   if (!clean || rowCount < 1) return null;
@@ -193,7 +172,7 @@ function makeBlock(
   return {
     ...box,
     text: clean,
-    font: chooseFont(role, innerW, innerH, clean, leading, flow, maxFont),
+    font: chooseFont(role),
     weight,
     leading,
     flow,
@@ -247,13 +226,12 @@ export function alignText(
   role: TypeRole,
   play: TypePlay = "solid",
   cropLead = false,
-  maxFont?: number,
 ): TextBlock[] {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length || zone.h < 1 || zone.w < 1) return [];
   const groups = groupsFor(words, play);
   if (groups.length < 2 || zone.h < 2) {
-    const block = makeBlock(zone, geom, 0, zone.h, words.join(" "), role, role === "display" || role === "title" ? 600 : 400, maxFont);
+    const block = makeBlock(zone, geom, 0, zone.h, words.join(" "), role, role === "display" || role === "title" ? 600 : 400);
     if (block && cropLead && (role === "display" || play === "scale")) enlarge(block, geom.width);
     return block ? [block] : [];
   }
@@ -261,7 +239,7 @@ export function alignText(
   const blocks: TextBlock[] = [];
   let cursor = 0;
   groups.forEach((group, index) => {
-    const block = makeBlock(zone, geom, cursor, rows[index] ?? 1, group.text, group.role, group.weight, maxFont);
+    const block = makeBlock(zone, geom, cursor, rows[index] ?? 1, group.text, group.role, group.weight);
     if (block && cropLead && index === 0) enlarge(block, geom.width);
     if (block) blocks.push(block);
     cursor += rows[index] ?? 1;
@@ -275,7 +253,7 @@ export function alignText(
     .trim();
   const row = rowBelowInk(lead, geom, zone);
   if (!rest || row == null) return [lead];
-  const following = makeBlock({ ...zone, r: row, h: 1 }, geom, 0, 1, rest, "text", 400, maxFont);
+  const following = makeBlock({ ...zone, r: row, h: 1 }, geom, 0, 1, rest, "text", 400);
   return following ? [lead, following] : [lead];
 }
 
@@ -290,11 +268,6 @@ function rowBelowInk(lead: TextBlock, geom: GridGeom, zone: Zone): number | null
 
 /** A lead word big enough to run off the page. The sheet edge crops it, not the grid. */
 function enlarge(block: TextBlock, pageWidth: number) {
-  const word = block.text.split(/\s+/)[0] ?? block.text;
-  const chars = Math.max(1, Array.from(word).length);
-  const distance = Math.max(block.width, pageWidth - block.left);
-  block.font = Math.max(block.font, Math.round(distance / (chars * 0.48)));
-  block.leading = 0.92;
   block.crop = true;
   block.width = Math.max(block.width, pageWidth - block.left);
 }

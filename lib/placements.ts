@@ -104,7 +104,7 @@ export function settlePlacements(items: Placement[], geom: GridGeom): Placement[
 /** Rows the block actually paints, including a paragraph that runs past its zone. */
 export function paintedZone(item: Placement, geom: GridGeom): Zone {
   if (item.down || !item.text.trim()) return item.zone;
-  const blocks = alignText(item.zone, geom, item.text, item.role, item.play, item.crop, item.maxFont);
+  const blocks = alignText(item.zone, geom, item.text, item.role, item.play, item.crop);
   const clipY = item.clipRow != null ? geom.rowY[item.clipRow] : undefined;
   let bottom = geom.rowY[item.zone.r] ?? 0;
   let flowing = false;
@@ -245,7 +245,7 @@ function spill(item: Placement, stopRow: number, items: Placement[], geom: GridG
     item.clipRow = Math.min(item.clipRow ?? stopRow, stopRow);
     return true;
   }
-  const blocks = alignText(item.zone, geom, item.text, item.role, item.play, item.crop, item.maxFont);
+  const blocks = alignText(item.zone, geom, item.text, item.role, item.play, item.crop);
   const block = [...blocks].reverse().find((entry) => entry.flow);
   if (!block) {
     item.clipRow = Math.min(item.clipRow ?? stopRow, stopRow);

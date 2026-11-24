@@ -1,4 +1,5 @@
 import { CELL_PAD, alignText, flowHeight, lineBox, stemInset, visibleLines, wrapLines } from "./cells";
+import { TYPE_ROLES } from "./type";
 import type { Design, Palette } from "./design";
 import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
@@ -9,14 +10,17 @@ import type { Hierarchy } from "./summarize";
 function paintPlacement(item: Placement, design: Design): string {
   const geom = design.composition.geom;
   const { zone } = item;
-  const lines = item.down ? [] : alignText(zone, geom, item.text, item.role, item.play, item.crop, item.maxFont);
+  const lines = item.down ? [] : alignText(zone, geom, item.text, item.role, item.play, item.crop);
   const ink = colorsFor(zone.tone, design.palette);
   const ground = zone.tone === "accent" || zone.tone === "ink";
   const grid = paintBox({ ...zone, bleed: undefined }, geom);
   const frame = paintBox(zone, geom);
   const background = ground ? rect(frame, ink.background) : "";
   if (item.down) {
-    const font = Math.min(48, Math.max(13, Math.floor((geom.colW - CELL_PAD * 2) / 1.15)));
+    const inner = Math.max(8, geom.colW - CELL_PAD * 2);
+    const font =
+      [TYPE_ROLES.display[0], TYPE_ROLES.title[0], TYPE_ROLES.text[0], TYPE_ROLES.note[0]].find((size) => size <= inner) ??
+      TYPE_ROLES.note[0];
     return `${background}<text font-family="${FONT}" font-size="${font}" font-weight="600" fill="${xml(ink.color)}" transform="translate(${num(grid.left + grid.width - CELL_PAD)} ${num(grid.top + CELL_PAD)}) rotate(90)">${xml(item.text)}</text>`;
   }
   const clipY = item.clipRow != null ? geom.rowY[item.clipRow] : undefined;

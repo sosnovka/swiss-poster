@@ -10,11 +10,13 @@ describe("type scale", () => {
     }
   });
 
-  it("picks the largest step that fits a short headline", () => {
+  it("uses the one display size", () => {
     assert.equal(chooseTypeSize("display", 600, 300, "Trams", 1.15), 84);
+    assert.equal(chooseTypeSize("display", 80, 40, "Trams arrive on a two-minute headway after seven", 1.15), 84);
   });
 
-  it("drops to the smallest step when the field is tight", () => {
-    assert.equal(chooseTypeSize("display", 80, 40, "Trams arrive on a two-minute headway after seven", 1.15), 48);
+  it("keeps headings on one size", () => {
+    assert.equal(chooseTypeSize("title", 400, 80, "Grid", 1.2), 28);
+    assert.equal(chooseTypeSize("title", 120, 30, "Shape", 1.2), 28);
   });
 });

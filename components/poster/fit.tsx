@@ -67,7 +67,6 @@ export function CellText({
   spot,
   crop = false,
   clipRow,
-  maxFont,
 }: {
   zone: Zone | null;
   text: string;
@@ -79,7 +78,6 @@ export function CellText({
   crop?: boolean;
   /** Paragraph paint stops at the top of this row so it does not cover the text there. */
   clipRow?: number;
-  maxFont?: number;
 }) {
   const { design } = usePoster();
   if (!zone || !text) return null;
@@ -92,7 +90,8 @@ export function CellText({
   const height = geom.spanH(zone.r, zone.h);
   if (down) {
     const inner = Math.max(8, geom.colW - CELL_PAD * 2);
-    const font = crop ? Math.round(inner * 0.92) : Math.min(TYPE_ROLES.display[0], Math.floor(inner / 1.15));
+    const steps = [TYPE_ROLES.display[0], TYPE_ROLES.title[0], TYPE_ROLES.text[0], TYPE_ROLES.note[0]];
+    const font = steps.find((size) => size <= inner) ?? TYPE_ROLES.note[0];
     const frame = paintBox(zone, geom);
     return (
       <>
@@ -122,7 +121,7 @@ export function CellText({
       </>
     );
   }
-  const lines = alignText(zone, geom, text, role, play, crop, maxFont);
+  const lines = alignText(zone, geom, text, role, play, crop);
   if (!lines.length) return null;
   const clipY = clipRow != null ? geom.rowY[clipRow] : undefined;
   const tight = family.includes("--font-display") || family.includes("--font-tight");

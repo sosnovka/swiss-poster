@@ -46,7 +46,6 @@ export function PosterLayout() {
           down={item.down}
           crop={item.crop}
           clipRow={item.clipRow}
-          maxFont={item.maxFont}
         />
       ))}
     </div>
