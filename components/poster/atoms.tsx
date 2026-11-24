@@ -17,6 +17,7 @@ export function Motif({
   corner = "bl",
   className,
   style,
+  preserveAspectRatio = "xMidYMid meet",
 }: {
   kind: ShapeKind;
   color: string;
@@ -24,6 +25,7 @@ export function Motif({
   corner?: Corner;
   className?: string;
   style?: CSSProperties;
+  preserveAspectRatio?: string;
 }) {
   const patternId = useId().replace(/:/g, "");
   const second = accent ?? color;
@@ -42,7 +44,7 @@ export function Motif({
       viewBox="0 0 100 100"
       className={className}
       style={style}
-      preserveAspectRatio="xMidYMid meet"
+      preserveAspectRatio={preserveAspectRatio}
     >
       {kind === "circle" ? <circle cx="50" cy="50" r="50" fill={color} /> : null}
       {kind === "ring" ? (

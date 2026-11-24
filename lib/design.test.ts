@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { contrast } from "./color";
 import { LAYOUTS, TYPE_PLAYS, composeDesign } from "./design";
 import { textZones } from "./engine";
-import { spreadApart } from "./marks";
+import { paintBox, spreadApart } from "./marks";
 import { paletteIsUsable } from "./palette";
 
 describe("poster system", () => {
@@ -70,6 +70,53 @@ describe("poster system", () => {
     assert.ok(contrasted >= 20);
     assert.ok(kinds.has("circle") || kinds.has("ring") || kinds.has("quarter"));
     assert.deepEqual([...plays].sort(), [...TYPE_PLAYS].sort());
+  });
+
+  it("lets a shape bleed off one edge and stay on the grid on the others", () => {
+    let bled = 0;
+    let held = 0;
+    for (let seed = 1; seed <= 80; seed += 1) {
+      const design = composeDesign(seed);
+      const geom = design.composition.geom;
+      for (const graphic of design.graphics) {
+        if (graphic.role === "field" && (graphic.bleed?.length ?? 0) > 1) continue;
+        if (!graphic.bleed?.length) {
+          if (graphic.role === "figure") held += 1;
+          continue;
+        }
+        assert.equal(graphic.bleed.length, 1);
+        bled += 1;
+        const grid = paintBox({ ...graphic, bleed: undefined }, geom);
+        const painted = paintBox(graphic, geom);
+        const side = graphic.bleed[0];
+        if (side === "left") {
+          assert.equal(painted.left, 0);
+          assert.equal(painted.top, grid.top);
+          assert.equal(painted.width, grid.left + grid.width);
+          assert.equal(painted.height, grid.height);
+        }
+        if (side === "right") {
+          assert.equal(painted.left, grid.left);
+          assert.equal(painted.top, grid.top);
+          assert.equal(painted.left + painted.width, geom.width);
+          assert.equal(painted.height, grid.height);
+        }
+        if (side === "top") {
+          assert.equal(painted.top, 0);
+          assert.equal(painted.left, grid.left);
+          assert.equal(painted.height, grid.top + grid.height);
+          assert.equal(painted.width, grid.width);
+        }
+        if (side === "bottom") {
+          assert.equal(painted.left, grid.left);
+          assert.equal(painted.top, grid.top);
+          assert.equal(painted.top + painted.height, geom.height);
+          assert.equal(painted.width, grid.width);
+        }
+      }
+    }
+    assert.ok(bled >= 20);
+    assert.ok(held >= 8);
   });
 
   it("is stable and eventually uses every layout", () => {

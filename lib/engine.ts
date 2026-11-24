@@ -254,7 +254,7 @@ export function layoutZones(
     const textW = columns - vw;
     return {
       ...empty,
-      vertical: zone(c, 0, vw, rows, { tone: "accent", bleed: flipX ? ["left", "top", "bottom"] : ["right", "top", "bottom"] }),
+      vertical: zone(c, 0, vw, rows, { tone: "accent", bleed: flipX ? ["left"] : ["right"] }),
       ...stackText(textC, 0, textW, rows, "quiet"),
       headline: null,
     };

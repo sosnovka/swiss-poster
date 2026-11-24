@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { CELL_PAD, alignText, flowHeight, lineBox, visibleLines } from "@/lib/cells";
+import { paintBox } from "@/lib/marks";
 import type { TypePlay } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
 import { chooseTypeSize, TYPE_ROLES, type TypeRole } from "@/lib/type";
@@ -92,28 +93,33 @@ export function CellText({
   if (down) {
     const inner = Math.max(8, geom.colW - CELL_PAD * 2);
     const font = crop ? Math.round(inner * 0.92) : Math.min(TYPE_ROLES.display[0], Math.floor(inner / 1.15));
+    const frame = paintBox(zone, geom);
     return (
-      <div
-        style={{
-          position: "absolute",
-          left,
-          top,
-          width,
-          height,
-          padding: CELL_PAD,
-          boxSizing: "border-box",
-          overflow: "hidden",
-          background: paintGround ? ink.background : "transparent",
-          color: ink.color,
-          fontFamily: family,
-          fontWeight: 600,
-          fontSize: font,
-          lineHeight: 1.15,
-          writingMode: "vertical-rl",
-        }}
-      >
-        {text}
-      </div>
+      <>
+        {paintGround ? (
+          <div style={{ position: "absolute", left: frame.left, top: frame.top, width: frame.width, height: frame.height, background: ink.background }} />
+        ) : null}
+        <div
+          style={{
+            position: "absolute",
+            left,
+            top,
+            width,
+            height,
+            padding: CELL_PAD,
+            boxSizing: "border-box",
+            overflow: "hidden",
+            color: ink.color,
+            fontFamily: family,
+            fontWeight: 600,
+            fontSize: font,
+            lineHeight: 1.15,
+            writingMode: "vertical-rl",
+          }}
+        >
+          {text}
+        </div>
+      </>
     );
   }
   const lines = alignText(zone, geom, text, role, play, crop, maxFont);
