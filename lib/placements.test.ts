@@ -90,6 +90,19 @@ describe("paragraphs that run past their row", () => {
     assert.match(settled.map((item) => item.text).join(" ").replace(/\s+/g, " "), /modular grid/);
   });
 
+  it("leaves the job stamp off the sheet", () => {
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const design = composeDesign(seed);
+      for (const copy of [specimen(), structureText(SAMPLES[seed % SAMPLES.length].text, seed)]) {
+        const items = composePlacements(design, copy);
+        const text = items.map((item) => item.text).join("\n");
+        assert.equal(items.some((item) => item.id === "footer"), false);
+        assert.equal(text.includes(design.job), false);
+        assert.equal(text.includes(`${design.layoutName}  ·`), false);
+      }
+    }
+  });
+
   it("does not cover later text on composed posters", () => {
     const problems: string[] = [];
     const formats: SheetFormat[] = ["portrait", "square", "landscape"];

@@ -99,23 +99,22 @@ function stackText(
   const kicker = zone(c, r, w, 1);
   let cursor = r + 1;
   const bottom = r + h;
-  const footer = zone(c, bottom - 1, w, 1);
-  const room = bottom - 1 - cursor;
+  const room = bottom - cursor;
   const titleH = mode === "full" ? Math.max(2, Math.min(room - 1, Math.round(h * 0.34))) : Math.max(2, Math.min(3, room - 1));
   const headline = zone(c, cursor, w, Math.max(1, titleH));
   cursor += headline?.h ?? 0;
   let deck: Zone | null = null;
-  if (bottom - 1 - cursor >= 3) {
+  if (bottom - cursor >= 3) {
     deck = zone(c, cursor, w, 1);
     cursor += 1;
   }
   let pull: Zone | null = null;
-  if (bottom - 1 - cursor >= 2) {
-    pull = zone(c, bottom - 2, w, 1);
+  if (bottom - cursor >= 2) {
+    pull = zone(c, bottom - 1, w, 1);
   }
-  const sectionBottom = pull ? pull.r : bottom - 1;
+  const sectionBottom = pull ? pull.r : bottom;
   const sections = zone(c, cursor, w, sectionBottom - cursor);
-  return { kicker, headline, deck, sections, pull, footer };
+  return { kicker, headline, deck, sections, pull, footer: null };
 }
 
 function placeShape(geom: GridGeom, c: number, r: number, w: number, h: number): Zone | null {
@@ -173,9 +172,8 @@ export function layoutZones(
       ...empty,
       kicker: zone(0, 0, columns, 1),
       headline: zone(0, 1, columns, Math.max(1, headH - 1)),
-      shape: lower > 1 ? placeShape(geom, textW, headH, shapeW, lower - 1) : null,
-      sections: zone(0, headH, textW, Math.max(0, lower - 1)),
-      footer: zone(0, rows - 1, columns, 1),
+      shape: lower > 0 ? placeShape(geom, textW, headH, shapeW, lower) : null,
+      sections: zone(0, headH, textW, Math.max(0, lower)),
     };
   }
 
@@ -211,10 +209,9 @@ export function layoutZones(
     const textC = flipX ? shapeW : 0;
     const headH = Math.max(2, Math.min(majorH, rows - 3));
     const after = headH + 1;
-    const foot = 1;
-    const deckH = rows - after - foot > 3 ? 1 : 0;
+    const deckH = rows - after > 3 ? 1 : 0;
     const sectionR = after + deckH;
-    const sectionH = rows - sectionR - foot;
+    const sectionH = rows - sectionR;
     return {
       ...empty,
       kicker: zone(0, 0, columns, 1),
@@ -222,7 +219,6 @@ export function layoutZones(
       shape: placeShape(geom, shapeC, 1, shapeW, headH),
       deck: deckH ? zone(0, after, columns, deckH) : null,
       sections: zone(0, sectionR, columns, sectionH),
-      footer: zone(0, rows - 1, columns, 1),
     };
   }
 
@@ -232,8 +228,8 @@ export function layoutZones(
     let cursor = 1 + headH + gap;
     const blockH = 2;
     const blocks: Zone[] = [];
-    const count = Math.min(3, Math.floor((rows - 2 - cursor) / (blockH + gap)) + 1);
-    for (let index = 0; index < count && cursor + blockH < rows - 1; index += 1) {
+    const count = Math.min(3, Math.floor((rows - 1 - cursor) / (blockH + gap)) + 1);
+    for (let index = 0; index < count && cursor + blockH <= rows; index += 1) {
       const width = index % 2 === 0 ? majorW : Math.max(2, minorW);
       const start = index % 2 === 0 ? 0 : Math.max(0, columns - width);
       const block = zone(start, cursor, width, blockH, {
@@ -247,8 +243,7 @@ export function layoutZones(
       kicker: zone(0, 0, majorW, 1),
       headline: zone(0, 1, majorW, headH),
       shape: placeShape(geom, majorW, 1, minorW, headH),
-      sections: blocks.length ? zone(0, blocks[0].r, columns, rows - 2 - blocks[0].r) : null,
-      footer: zone(0, rows - 1, columns, 1),
+      sections: blocks.length ? zone(0, blocks[0].r, columns, rows - blocks[0].r) : null,
     };
   }
 
@@ -272,9 +267,8 @@ export function layoutZones(
     return {
       ...empty,
       headline: zone(0, 0, columns, headH),
-      shape: lower > 1 ? placeShape(geom, flipX ? 0 : columns - capW, headH, capW, lower - 1) : null,
-      pull: lower > 1 ? zone(flipX ? capW : 0, headH, columns - capW, Math.max(1, lower - 1)) : null,
-      footer: zone(0, rows - 1, columns, 1),
+      shape: lower > 0 ? placeShape(geom, flipX ? 0 : columns - capW, headH, capW, lower) : null,
+      pull: lower > 0 ? zone(flipX ? capW : 0, headH, columns - capW, Math.max(1, lower)) : null,
     };
   }
 
@@ -284,15 +278,14 @@ export function layoutZones(
   const textW = Math.max(1, columns - span.w);
   const titleH = Math.max(2, Math.min(4, rows - span.h - 2));
   const captionR = 1 + span.h;
-  const captionH = Math.min(2, rows - 1 - captionR);
+  const captionH = Math.min(2, rows - captionR);
   return {
     ...empty,
     kicker: zone(textC, 0, textW, 1),
     headline: zone(textC, 1, textW, titleH),
     shape: zone(shapeC, 1, span.w, span.h),
     deck: captionH > 0 ? zone(shapeC, captionR, span.w, captionH) : null,
-    sections: zone(textC, 1 + titleH, textW, Math.max(1, rows - 1 - (1 + titleH))),
-    footer: zone(0, rows - 1, columns, 1),
+    sections: zone(textC, 1 + titleH, textW, Math.max(1, rows - (1 + titleH))),
   };
 }
 

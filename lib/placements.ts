@@ -8,7 +8,7 @@ import type { TypeRole } from "./type";
 /**
  * A paragraph keeps its own leading, so it can run past the row it was given.
  * When that paint would land on another text block, the later block moves.
- * If that block is pinned (the headline, the vertical word, the footer),
+ * If that block is pinned (the headline or the vertical word),
  * the overflow of the paragraph moves instead.
  */
 export type Placement = {
@@ -70,11 +70,6 @@ export function composePlacements(design: Design, copy: Hierarchy): Placement[] 
   if (zones.sections) items.push(...sectionPlacements(zones.sections, copy, design));
   if (zones.pull) {
     put({ id: "pull", zone: zones.pull, text: copy.pull, role: "title", play: "solid", down: false, crop: false, face: "display", anchor: false });
-  }
-  if (zones.footer) {
-    const count = copy.mode === "empty" ? "Specimen" : `${copy.words} ${copy.unit}`;
-    const line = [design.job, design.layoutName, design.division, count].filter(Boolean).join("  ·  ");
-    put({ id: "footer", zone: zones.footer, text: line, role: "note", play: "solid", down: false, crop: false, face: "sans", anchor: true });
   }
   return items;
 }
