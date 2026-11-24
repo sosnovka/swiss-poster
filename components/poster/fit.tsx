@@ -133,6 +133,8 @@ export function CellText({
         if (shown && !shown.length) return null;
         const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
         const painted = shown ? flowHeight(line, clipY) : line.height;
+        const open = line.crop || role === "display" || role === "title";
+        const reach = Math.max(line.width, geom.width - line.left);
         return (
           <div
             key={`${line.top}-${index}`}
@@ -140,18 +142,18 @@ export function CellText({
               position: "absolute",
               left: line.left,
               top: line.top,
-              width: line.crop ? geom.width - line.left : line.width,
-              height: line.crop ? line.height : painted,
+              width: open ? reach : line.width,
+              height: open ? "auto" : painted,
               padding: 0,
               boxSizing: "border-box",
-              overflow: line.crop ? "visible" : "hidden",
+              overflow: open ? "visible" : "hidden",
               background: paintGround ? ink.background : line.flow ? design.palette.paper : "transparent",
               color: ink.color,
               fontFamily: family,
               fontWeight: line.weight,
               fontSize: line.font,
               lineHeight: line.flow ? `${linePx}px` : line.leading,
-              whiteSpace: line.crop ? "nowrap" : "normal",
+              whiteSpace: "normal",
             }}
           >
             <div

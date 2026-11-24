@@ -29,15 +29,13 @@ function paintPlacement(item: Placement, design: Design): string {
     lines
       .map((line) => {
         const linePx = lineBox(line.font, line.leading);
-        const shown = line.crop
-          ? [line.text]
-          : line.flow
-            ? visibleLines(line, clipY)
-            : wrapLines(line.text, line.font, line.width - CELL_PAD * 2).slice(
-                0,
-                Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx)),
-              );
-        if (!shown.length) return "";
+        const open = line.crop || item.role === "display" || item.role === "title";
+        const measure = open ? Math.max(line.width, geom.width - line.left) : line.width;
+        const shown = line.flow
+          ? visibleLines(line, clipY)
+          : wrapLines(line.text, line.font, Math.max(1, measure - CELL_PAD * 2));
+        const visible = open ? shown : shown.slice(0, Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx)));
+        if (!visible.length) return "";
         const plate =
           line.flow && !ground
             ? rect(
@@ -46,7 +44,7 @@ function paintPlacement(item: Placement, design: Design): string {
               )
             : "";
         const bearing = stemInset(item.face === "display");
-        const tspans = shown
+        const tspans = visible
           .map((content, index) => {
             const y = line.top + 0.735 * line.font + index * linePx;
             return `<tspan x="${num(line.left - bearing * line.font)}" y="${num(y)}">${xml(content)}</tspan>`;

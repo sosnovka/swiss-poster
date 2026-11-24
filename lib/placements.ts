@@ -1,4 +1,4 @@
-import { CELL_PAD, alignText, flowHeight, fontToFit, splitToFit, visibleLines, wrapLines } from "./cells";
+import { CELL_PAD, alignText, flowHeight, fontToFit, visibleLines, wrapLines } from "./cells";
 import type { Design, TypePlay } from "./design";
 import { overlaps, type Treatment, type Zone } from "./engine";
 import type { GridGeom } from "./grid";
@@ -92,6 +92,7 @@ export function settlePlacements(items: Placement[], geom: GridGeom): Placement[
     const hits = next.filter((other) => other !== item && overlaps(paintedZone(other, geom), claim));
     if (!hits.length) continue;
     const stop = Math.min(...hits.map((hit) => hit.zone.r));
+    if (item.role === "display" || item.role === "title") continue;
     if (fitBefore(item, stop, next, geom)) continue;
     spill(item, stop, next, geom);
     const again = claimOf(item, geom);
@@ -240,8 +241,13 @@ function relocateMembers(movable: Placement[], items: Placement[], geom: GridGeo
   return moved;
 }
 
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
 function spill(item: Placement, stopRow: number, items: Placement[], geom: GridGeom): boolean {
-  if (item.anchor || item.down || (item.role !== "text" && item.role !== "note")) {
+  if (item.role === "display" || item.role === "title" || item.down) return false;
+  if (item.anchor || (item.role !== "text" && item.role !== "note")) {
     item.clipRow = Math.min(item.clipRow ?? stopRow, stopRow);
     return true;
   }
@@ -263,9 +269,15 @@ function spill(item: Placement, stopRow: number, items: Placement[], geom: GridG
   if (items.some((other) => other.id.startsWith(`${item.id}-more`) && other.text === restText)) return true;
   const blockers = items.filter((other) => other !== item).map((other) => paintedZone(other, geom));
   blockers.push({ c: item.zone.c, r: item.zone.r, w: item.zone.w, h: Math.max(1, stopRow - item.zone.r) });
+  if (wordCount(restText) < 6) {
+    if (blocks.length === 1) item.text = [...keep, ...rest].join(" ");
+    item.clipRow = undefined;
+    return true;
+  }
   const unpacked = park(item, restText, items, geom, blockers, stopRow);
   if (unpacked.trim() && blocks.length === 1) {
-    item.clipRow = Math.min(item.clipRow ?? stopRow, stopRow);
+    item.text = [...keep, ...unpacked.split("\n")].join(" ");
+    item.clipRow = undefined;
   }
   return true;
 }
@@ -278,20 +290,11 @@ function park(
   blockers: Zone[],
   preferRow: number,
 ): string {
-  let pending = restText;
-  for (let step = 0; step < 8 && pending.trim() && items.length < 28; step += 1) {
-    const whole = placeRest(pending, item.role, item.zone, geom, blockers, preferRow);
-    if (whole) {
-      items.push(morePlacement(item, items.length, whole.zone, pending, whole.font));
-      return "";
-    }
-    const chunk = bestChunk(pending, item.role, item.zone, geom, blockers, preferRow);
-    if (!chunk) return pending;
-    items.push(morePlacement(item, items.length, chunk.zone, chunk.keep, chunk.font));
-    blockers.push(chunk.zone);
-    pending = chunk.rest;
-  }
-  return pending;
+  if (wordCount(restText) < 6 || items.length >= 28) return restText;
+  const whole = placeRest(restText, item.role, item.zone, geom, blockers, preferRow);
+  if (!whole) return restText;
+  items.push(morePlacement(item, items.length, whole.zone, restText, whole.font));
+  return "";
 }
 
 function morePlacement(item: Placement, index: number, zone: Zone, text: string, font: number): Placement {
@@ -308,29 +311,6 @@ function morePlacement(item: Placement, index: number, zone: Zone, text: string,
     clipRow: undefined,
     maxFont: font,
   };
-}
-
-function bestChunk(
-  text: string,
-  role: TypeRole,
-  prefer: Zone,
-  geom: GridGeom,
-  blockers: Zone[],
-  preferRow: number,
-): { zone: Zone; font: number; keep: string; rest: string } | null {
-  const widest = Math.max(1, Math.min(prefer.w, geom.spec.columns));
-  let best: { zone: Zone; font: number; keep: string; rest: string; rank: number } | null = null;
-  for (let w = widest; w >= 1; w -= 1) {
-    for (let h = 1; h <= geom.spec.rows; h += 1) {
-      const home = findHome({ ...prefer, w, h }, blockers, geom, preferRow, true);
-      if (!home) continue;
-      const split = splitToFit(text, role, geom.spanW(0, w), geom.spanH(0, h));
-      if (!split?.keep.trim()) continue;
-      const rank = split.keep.length * 20 - Math.abs(home.r - preferRow) * 6 - Math.abs(home.c - prefer.c) * 2 + split.font;
-      if (!best || rank > best.rank) best = { zone: home, font: split.font, keep: split.keep, rest: split.rest, rank };
-    }
-  }
-  return best ? { zone: best.zone, font: best.font, keep: best.keep, rest: best.rest } : null;
 }
 
 function placeRest(
