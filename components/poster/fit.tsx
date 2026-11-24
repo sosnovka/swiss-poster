@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { CELL_PAD, alignText } from "@/lib/cells";
+import { CELL_PAD, alignText, flowHeight, lineBox, visibleLines } from "@/lib/cells";
 import type { TypePlay } from "@/lib/design";
 import type { Zone } from "@/lib/engine";
 import { chooseTypeSize, TYPE_ROLES, type TypeRole } from "@/lib/type";
@@ -65,6 +65,8 @@ export function CellText({
   down = false,
   spot,
   crop = false,
+  clipRow,
+  maxFont,
 }: {
   zone: Zone | null;
   text: string;
@@ -74,6 +76,9 @@ export function CellText({
   down?: boolean;
   spot?: string;
   crop?: boolean;
+  /** Paragraph paint stops at the top of this row so it does not cover the text there. */
+  clipRow?: number;
+  maxFont?: number;
 }) {
   const { design } = usePoster();
   if (!zone || !text) return null;
@@ -111,42 +116,55 @@ export function CellText({
       </div>
     );
   }
-  const lines = alignText(zone, geom, text, role, play, crop);
+  const lines = alignText(zone, geom, text, role, play, crop, maxFont);
   if (!lines.length) return null;
+  const clipY = clipRow != null ? geom.rowY[clipRow] : undefined;
   return (
     <>
-      {lines.map((line, index) => (
-        <div
-          key={`${line.top}-${index}`}
-          style={{
-            position: "absolute",
-            left: line.left,
-            top: line.top,
-            width: line.crop ? geom.width - line.left : line.width,
-            height: line.flow ? "auto" : line.height,
-            padding: CELL_PAD,
-            boxSizing: "border-box",
-            overflow: line.crop || line.flow ? "visible" : "hidden",
-            background: paintGround ? ink.background : line.flow ? design.palette.paper : "transparent",
-            color: ink.color,
-            fontFamily: family,
-            fontWeight: line.weight,
-            fontSize: line.font,
-            lineHeight: line.leading,
-            whiteSpace: line.crop ? "nowrap" : "normal",
-          }}
-        >
-          {line.text.split(/(\s+)/).map((word, wordIndex) =>
-            spot && word === spot ? (
-              <span key={`${word}-${wordIndex}`} style={{ color: design.palette.accent }}>
-                {word}
-              </span>
-            ) : (
-              <span key={`${word}-${wordIndex}`}>{word}</span>
-            ),
-          )}
-        </div>
-      ))}
+      {lines.map((line, index) => {
+        const shown = line.flow ? visibleLines(line, clipY) : null;
+        if (shown && !shown.length) return null;
+        const linePx = lineBox(line.font, line.leading);
+        const painted = shown ? flowHeight(line, clipY) : line.height;
+        return (
+          <div
+            key={`${line.top}-${index}`}
+            style={{
+              position: "absolute",
+              left: line.left,
+              top: line.top,
+              width: line.crop ? geom.width - line.left : line.width,
+              height: line.crop ? line.height : painted,
+              padding: CELL_PAD,
+              boxSizing: "border-box",
+              overflow: line.crop ? "visible" : "hidden",
+              background: paintGround ? ink.background : line.flow ? design.palette.paper : "transparent",
+              color: ink.color,
+              fontFamily: family,
+              fontWeight: line.weight,
+              fontSize: line.font,
+              lineHeight: line.flow ? `${linePx}px` : line.leading,
+              whiteSpace: line.crop ? "nowrap" : "normal",
+            }}
+          >
+            {shown
+              ? shown.map((content, lineIndex) => (
+                  <div key={lineIndex} style={{ height: linePx, lineHeight: `${linePx}px`, whiteSpace: "pre" }}>
+                    {content}
+                  </div>
+                ))
+              : line.text.split(/(\s+)/).map((word, wordIndex) =>
+                  spot && word === spot ? (
+                    <span key={`${word}-${wordIndex}`} style={{ color: design.palette.accent }}>
+                      {word}
+                    </span>
+                  ) : (
+                    <span key={`${word}-${wordIndex}`}>{word}</span>
+                  ),
+                )}
+          </div>
+        );
+      })}
     </>
   );
 }

@@ -1,60 +1,52 @@
-import { CELL_PAD, alignText } from "./cells";
-import type { Design, Palette, TypePlay } from "./design";
-import type { Treatment, Zone } from "./engine";
+import { CELL_PAD, alignText, flowHeight, lineBox, visibleLines, wrapLines } from "./cells";
+import type { Design, Palette } from "./design";
+import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
 import type { Graphic } from "./marks";
-import type { Hierarchy, Section } from "./summarize";
-import type { TypeRole } from "./type";
+import { composePlacements, settlePlacements, type Placement } from "./placements";
+import type { Hierarchy } from "./summarize";
 
-function paintZone(
-  zone: Zone,
-  text: string,
-  role: TypeRole,
-  design: Design,
-  play: TypePlay = "solid",
-  down = false,
-): string {
+function paintPlacement(item: Placement, design: Design): string {
   const geom = design.composition.geom;
-  const lines = down
-    ? []
-    : alignText(zone, geom, text, role, play, design.contrast === "type" && role === "display");
+  const { zone } = item;
+  const lines = item.down ? [] : alignText(zone, geom, item.text, item.role, item.play, item.crop, item.maxFont);
   const ink = colorsFor(zone.tone, design.palette);
   const ground = zone.tone === "accent" || zone.tone === "ink";
   const frame = frameOf(zone, geom);
   const background = ground ? rect(frame, ink.background) : "";
-  if (down) {
+  if (item.down) {
     const font = Math.min(48, Math.max(13, Math.floor((geom.colW - CELL_PAD * 2) / 1.15)));
-    return `${background}<text font-family="${FONT}" font-size="${font}" font-weight="600" fill="${xml(ink.color)}" transform="translate(${num(frame.left + frame.width - CELL_PAD)} ${num(frame.top + CELL_PAD)}) rotate(90)">${xml(text)}</text>`;
+    return `${background}<text font-family="${FONT}" font-size="${font}" font-weight="600" fill="${xml(ink.color)}" transform="translate(${num(frame.left + frame.width - CELL_PAD)} ${num(frame.top + CELL_PAD)}) rotate(90)">${xml(item.text)}</text>`;
   }
+  const clipY = item.clipRow != null ? geom.rowY[item.clipRow] : undefined;
   return (
     background +
     lines
       .map((line) => {
-        const innerW = (line.crop ? geom.width - line.left : line.width) - CELL_PAD * 2;
-        const linePx = Math.max(1, Math.floor(line.font * line.leading));
-        const perLine = Math.max(1, Math.floor(innerW / (line.font * 0.85)));
-        const words = line.text.split(/\s+/);
-        const wrapped: string[] = [];
-        let current = "";
-        for (const word of words) {
-          const next = current ? `${current} ${word}` : word;
-          if (!line.crop && current && Array.from(next).length > perLine) {
-            wrapped.push(current);
-            current = word;
-          } else {
-            current = next;
-          }
-        }
-        if (current) wrapped.push(current);
-        const room = Math.floor((line.height - CELL_PAD * 2) / linePx);
-        const shown = line.crop || line.flow ? wrapped : wrapped.slice(0, Math.max(1, room));
+        const linePx = lineBox(line.font, line.leading);
+        const shown = line.crop
+          ? [line.text]
+          : line.flow
+            ? visibleLines(line, clipY)
+            : wrapLines(line.text, line.font, line.width - CELL_PAD * 2).slice(
+                0,
+                Math.max(1, Math.floor((line.height - CELL_PAD * 2) / linePx)),
+              );
+        if (!shown.length) return "";
+        const plate =
+          line.flow && !ground
+            ? rect(
+                { left: line.left, top: line.top, width: line.width, height: flowHeight(line, clipY) },
+                design.palette.paper,
+              )
+            : "";
         const tspans = shown
           .map((content, index) => {
             const y = line.top + CELL_PAD + line.font * 0.8 + index * linePx;
             return `<tspan x="${num(line.left + CELL_PAD)}" y="${num(y)}">${xml(content)}</tspan>`;
           })
           .join("");
-        return `<text font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
+        return `${plate}<text font-family="${FONT}" font-size="${line.font}" font-weight="${line.weight}" fill="${xml(ink.color)}">${tspans}</text>`;
       })
       .join("")
   );
@@ -135,110 +127,12 @@ function motif(graphic: Graphic, box: Box, palette: Palette): string {
   return `<g transform="translate(${num(x)} ${num(y)}) scale(${num(scale)})">${body}</g>`;
 }
 
-function splitAcross(zone: Zone, count: number): Zone[] {
-  const width = Math.max(1, Math.floor(zone.w / count));
-  return Array.from({ length: count }, (_, index) => {
-    const c = zone.c + index * width;
-    const w = index === count - 1 ? zone.c + zone.w - c : width;
-    return { c, r: zone.r, w: Math.max(1, w), h: zone.h, tone: zone.tone };
-  });
-}
-
-function splitDown(zone: Zone, count: number): Zone[] {
-  const gap = zone.h >= count * 2 + (count - 1) ? 1 : 0;
-  const usable = zone.h - gap * Math.max(0, count - 1);
-  const height = Math.max(1, Math.floor(usable / count));
-  const pieces: Zone[] = [];
-  let cursor = zone.r;
-  for (let index = 0; index < count; index += 1) {
-    const h = index === count - 1 ? zone.r + zone.h - cursor : height;
-    if (h < 1 || cursor >= zone.r + zone.h) break;
-    pieces.push({ c: zone.c, r: cursor, w: zone.w, h, tone: zone.tone });
-    cursor += h + gap;
-  }
-  return pieces;
-}
-
-function usableTreatment(treatment: Treatment, zone: Zone, count: number): Treatment {
-  if (treatment === "vertical") return "stack";
-  if (treatment === "columns" && zone.w < count * 2) return "stack";
-  if (treatment === "blocks" && zone.w < count * 2) return "stack";
-  if (treatment === "marginal" && zone.w < 3) return "stack";
-  if ((treatment === "stack" || treatment === "lead") && zone.h < count) return "prose";
-  return treatment;
-}
-
-function sectionSvg(zone: Zone, section: Section, design: Design, compact = false): string {
-  if (compact || !section.body || zone.h < 2) return paintZone(zone, section.heading, "title", design);
-  const headH = Math.max(1, Math.round(zone.h * 0.4));
-  return [
-    paintZone({ ...zone, h: headH }, section.heading, "title", design),
-    paintZone({ ...zone, r: zone.r + headH, h: Math.max(1, zone.h - headH) }, section.body, "text", design),
-  ].join("");
-}
-
-function sectionsSvg(zone: Zone, copy: Hierarchy, design: Design): string {
-  const parts = copy.sections.slice(0, 4);
-  if (!parts.length) return "";
-  const treatment = usableTreatment(design.treatment, zone, parts.length);
-  if (treatment === "prose" || treatment === "captions") {
-    const text = parts.map((section) => `${section.heading}. ${section.body}`).join(treatment === "captions" ? " " : "\n");
-    return paintZone(zone, text, treatment === "captions" ? "note" : "text", design);
-  }
-  if (treatment === "columns" || treatment === "blocks") {
-    return splitAcross(zone, parts.length)
-      .map((piece, index) =>
-        sectionSvg({ ...piece, tone: treatment === "blocks" && index % 2 === 1 ? "accent" : zone.tone }, parts[index], design),
-      )
-      .join("");
-  }
-  if (treatment === "lead") {
-    const [first, ...rest] = parts;
-    const leadH = Math.max(1, zone.h - (rest.length > 0 ? 1 : 0));
-    const lead = sectionSvg({ ...zone, h: leadH }, first, design);
-    const tail =
-      rest.length > 0
-        ? splitAcross({ ...zone, r: zone.r + leadH, h: 1 }, rest.length)
-            .map((piece, index) => sectionSvg(piece, rest[index], design, true))
-            .join("")
-        : "";
-    return lead + tail;
-  }
-  if (treatment === "marginal") {
-    const labelW = zone.w > 2 ? 1 : 0;
-    return splitDown({ ...zone, c: zone.c + labelW, w: Math.max(1, zone.w - labelW) }, parts.length)
-      .map((piece, index) => {
-        const label = labelW > 0 ? paintZone({ c: zone.c, r: piece.r, w: 1, h: 1, tone: zone.tone }, parts[index].n, "note", design) : "";
-        return label + sectionSvg(piece, parts[index], design);
-      })
-      .join("");
-  }
-  return splitDown(zone, parts.length)
-    .map((piece, index) => sectionSvg({ ...piece, tone: zone.tone }, parts[index], design))
-    .join("");
-}
-
 /** Real vectors: rectangles, circles, paths, and editable type. No embedded image. */
 export function posterSvg(design: Design, copy: Hierarchy): string {
   const geom = design.composition.geom;
-  const { zones } = design.composition;
   const palette = design.palette;
   const figures = design.graphics.map((graphic) => motif(graphic, frameOf(graphic, geom), palette)).join("");
-  const blocks: string[] = [];
-  const put = (zone: Zone | null, body: string) => {
-    if (zone && body) blocks.push(body);
-  };
-  if (zones.kicker) put(zones.kicker, paintZone(zones.kicker, copy.kicker, "note", design));
-  if (zones.vertical) put(zones.vertical, paintZone(zones.vertical, copy.headline, "display", design, "solid", true));
-  if (zones.headline) put(zones.headline, paintZone(zones.headline, copy.headline, "display", design, design.typePlay));
-  if (zones.deck) put(zones.deck, paintZone(zones.deck, copy.deck, "text", design));
-  if (zones.sections) blocks.push(sectionsSvg(zones.sections, copy, design));
-  if (zones.pull) put(zones.pull, paintZone(zones.pull, copy.pull, "title", design));
-  if (zones.footer) {
-    const count = copy.mode === "empty" ? "Specimen" : `${copy.words} ${copy.unit}`;
-    const line = [design.job, design.layoutName, design.division, count].filter(Boolean).join("  ·  ");
-    put(zones.footer, paintZone(zones.footer, line, "note", design));
-  }
+  const blocks = settlePlacements(composePlacements(design, copy), geom).map((item) => paintPlacement(item, design));
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${geom.width}" height="${geom.height}" viewBox="0 0 ${geom.width} ${geom.height}">
   <defs><clipPath id="sheet"><rect width="${geom.width}" height="${geom.height}" /></clipPath></defs>

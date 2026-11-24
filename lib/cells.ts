@@ -44,10 +44,96 @@ function leadingFor(role: TypeRole): number {
   return 1.35;
 }
 
-function chooseFont(role: TypeRole, width: number, height: number, text: string, leading: number, flow: boolean): number {
+/** Break a paragraph into lines the way the poster paints them. */
+export function wrapLines(text: string, font: number, innerWidth: number): string[] {
+  const perLine = Math.max(1, Math.floor(innerWidth / Math.max(1, font * WIDTH)));
+  const lines: string[] = [];
+  for (const part of text.split("\n")) {
+    const words = part.split(/\s+/).filter(Boolean);
+    if (!words.length) continue;
+    let current = "";
+    for (const word of words) {
+      const next = current ? `${current} ${word}` : word;
+      if (current && Array.from(next).length > perLine) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
+export function lineBox(font: number, leading: number): number {
+  return Math.max(1, Math.floor(font * leading));
+}
+
+/** Lines that start above `clipY`. The rest has to live somewhere else. */
+export function visibleLines(block: TextBlock, clipY?: number): string[] {
+  const lines = wrapLines(block.text, block.font, Math.max(1, block.width - CELL_PAD * 2));
+  if (clipY == null) return lines;
+  const capacity = Math.max(0, Math.floor((clipY - block.top - CELL_PAD) / lineBox(block.font, block.leading)));
+  return lines.slice(0, capacity);
+}
+
+export function flowHeight(block: TextBlock, clipY?: number): number {
+  const lines = visibleLines(block, clipY);
+  if (!lines.length) return 0;
+  return CELL_PAD * 2 + lines.length * lineBox(block.font, block.leading);
+}
+
+/**
+ * Fit as much of `text` as possible into a pixel box.
+ * Prefers showing every line, then a larger size.
+ */
+export function splitToFit(
+  text: string,
+  role: TypeRole,
+  width: number,
+  maxHeight: number,
+): { font: number; keep: string; rest: string } | null {
+  const leading = leadingFor(role);
+  const inner = Math.max(1, width - CELL_PAD * 2);
+  let best: { font: number; keep: string; rest: string; kept: number } | null = null;
+  for (const font of ladder(role)) {
+    const lines = wrapLines(text, font, inner);
+    if (!lines.length) continue;
+    const capacity = Math.floor((maxHeight - CELL_PAD * 2) / lineBox(font, leading));
+    if (capacity < 1) continue;
+    const keep = lines.slice(0, capacity);
+    const rest = lines.slice(capacity);
+    const kept = keep.join(" ").length;
+    const complete = rest.length === 0;
+    const better =
+      !best ||
+      (complete && best.rest.length > 0) ||
+      (complete && best.rest.length === 0 && font > best.font) ||
+      (!complete && best.rest.length > 0 && (kept > best.kept || (kept === best.kept && font > best.font)));
+    if (better) best = { font, keep: keep.join("\n"), rest: rest.join("\n"), kept };
+  }
+  if (!best?.keep.trim()) return null;
+  return { font: best.font, keep: best.keep, rest: best.rest };
+}
+
+/** Largest role size whose lines fit in `maxHeight`, or null when none do. */
+export function fontToFit(text: string, role: TypeRole, width: number, maxHeight: number): number | null {
+  const leading = leadingFor(role);
+  const innerW = Math.max(1, width - CELL_PAD * 2);
+  for (const font of ladder(role)) {
+    const lines = wrapLines(text, font, innerW);
+    const paint = CELL_PAD * 2 + Math.max(1, lines.length || 1) * lineBox(font, leading);
+    if (paint <= maxHeight) return font;
+  }
+  return null;
+}
+
+function chooseFont(role: TypeRole, width: number, height: number, text: string, leading: number, flow: boolean, maxFont?: number): number {
   const chars = Math.max(1, Array.from(text.replace(/\n/g, "")).length);
   const explicit = text.split("\n").length;
-  for (const font of ladder(role)) {
+  const sizes = ladder(role).filter((size) => maxFont == null || size <= maxFont);
+  for (const font of sizes.length ? sizes : [maxFont ?? 13]) {
     const line = Math.max(1, Math.floor(font * leading));
     if (!flow && line > height) continue;
     const perLine = Math.max(1, Math.floor(width / (font * WIDTH)));
@@ -55,7 +141,7 @@ function chooseFont(role: TypeRole, width: number, height: number, text: string,
     const needed = Math.max(explicit, Math.ceil(chars / perLine));
     if (flow || needed <= Math.max(1, Math.floor(height / line))) return font;
   }
-  return ladder(role).at(-1) ?? 13;
+  return sizes.at(-1) ?? maxFont ?? ladder(role).at(-1) ?? 13;
 }
 
 function boxOf(zone: Zone, geom: GridGeom, rowStart: number, rowCount: number): Pick<TextBlock, "left" | "top" | "width" | "height"> {
@@ -78,6 +164,7 @@ function makeBlock(
   text: string,
   role: TypeRole,
   weight: number,
+  maxFont?: number,
 ): TextBlock | null {
   const clean = text.trim();
   if (!clean || rowCount < 1) return null;
@@ -90,7 +177,7 @@ function makeBlock(
   return {
     ...box,
     text: clean,
-    font: chooseFont(role, innerW, innerH, clean, leading, flow),
+    font: chooseFont(role, innerW, innerH, clean, leading, flow, maxFont),
     weight,
     leading,
     flow,
@@ -144,12 +231,13 @@ export function alignText(
   role: TypeRole,
   play: TypePlay = "solid",
   cropLead = false,
+  maxFont?: number,
 ): TextBlock[] {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length || zone.h < 1 || zone.w < 1) return [];
   const groups = groupsFor(words, play);
   if (groups.length < 2 || zone.h < 2) {
-    const block = makeBlock(zone, geom, 0, zone.h, words.join(" "), role, role === "display" || role === "title" ? 600 : 400);
+    const block = makeBlock(zone, geom, 0, zone.h, words.join(" "), role, role === "display" || role === "title" ? 600 : 400, maxFont);
     if (block && cropLead && (role === "display" || play === "scale")) enlarge(block, geom.width);
     return block ? [block] : [];
   }
@@ -157,7 +245,7 @@ export function alignText(
   const blocks: TextBlock[] = [];
   let cursor = 0;
   groups.forEach((group, index) => {
-    const block = makeBlock(zone, geom, cursor, rows[index] ?? 1, group.text, group.role, group.weight);
+    const block = makeBlock(zone, geom, cursor, rows[index] ?? 1, group.text, group.role, group.weight, maxFont);
     if (block && cropLead && index === 0) enlarge(block, geom.width);
     if (block) blocks.push(block);
     cursor += rows[index] ?? 1;
