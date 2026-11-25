@@ -28,7 +28,7 @@ function paintPlacement(item: Placement, design: Design): string {
     background +
     lines
       .map((line, index) => {
-        const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
+        const linePx = lineBox(line.font, line.leading);
         const limit = line.crop ? clipY : (clipY ?? line.top + line.height);
         const visible = visibleLines(line, limit);
         if (!visible.length) return "";

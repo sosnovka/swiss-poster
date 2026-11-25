@@ -132,7 +132,7 @@ export function CellText({
         const limit = line.crop ? undefined : (clipY ?? line.top + line.height);
         const shown = visibleLines(line, limit);
         if (!shown.length) return null;
-        const linePx = line.flow ? lineBox(line.font, line.leading) : line.font * line.leading;
+        const linePx = lineBox(line.font, line.leading);
         const painted = shown.length * linePx;
         const bleed = line.crop && clipY == null;
         return (
@@ -152,7 +152,7 @@ export function CellText({
               fontFamily: family,
               fontWeight: line.weight,
               fontSize: line.font,
-              lineHeight: line.flow ? `${linePx}px` : line.leading,
+              lineHeight: `${linePx}px`,
               whiteSpace: "normal",
             }}
           >

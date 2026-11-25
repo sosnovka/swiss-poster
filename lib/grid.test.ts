@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FORMATS, SHEET_W } from "./sheet";
+import { TEXT_LINE } from "./type";
 import { gridGeometry, specFromRatios } from "./grid";
 
 describe("modular grid", () => {
@@ -18,11 +19,15 @@ describe("modular grid", () => {
     assert.ok(Math.abs(last - (SHEET_W - right)) < 0.6);
   });
 
-  it("builds nearly square modules from a margin scheme and a gutter ratio", () => {
-    const spec = specFromRatios(8, "classic", 1 / 4, "square");
+  it("builds each row from whole text lines and leaves the spare in the foot", () => {
+    const spec = specFromRatios(4, "classic", 1 / 4, "square");
     const geom = gridGeometry(spec);
-    assert.ok(Math.abs(geom.rowH / geom.colW - 1) < 0.2);
-    assert.ok(geom.colX[1] - (geom.colX[0] + geom.colW) === spec.gutter || Math.abs(geom.colX[1] - geom.colX[0] - geom.colW - spec.gutter) < 0.01);
+    assert.equal(spec.gutter, TEXT_LINE);
+    assert.equal(geom.rowH % TEXT_LINE, 0);
+    const used = geom.spec.rows * geom.rowH + (geom.spec.rows - 1) * geom.spec.gutter;
+    assert.ok(used <= geom.innerH + 0.5);
+    const last = geom.rowY[geom.spec.rows - 1] + geom.rowH;
+    assert.ok(last <= geom.height - geom.spec.margins.bottom + 0.5);
   });
 
   it("fits a square sheet without collapsing the columns", () => {

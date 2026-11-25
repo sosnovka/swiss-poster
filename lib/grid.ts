@@ -1,12 +1,13 @@
 import { sheetSize, type SheetFormat } from "./sheet";
+import { TEXT_LINE } from "./type";
 
 /** Golden section. Major divisions of the poster use 1/φ and 1/φ². */
 export const PHI = (1 + Math.sqrt(5)) / 2;
 export const PHI_MINOR = 1 / (PHI * PHI);
 export const PHI_MAJOR = 1 / PHI;
 
-export const COLUMN_OPTIONS = [4, 6, 8, 12] as const;
-export const ROW_OPTIONS = [8, 12, 16] as const;
+export const COLUMN_OPTIONS = [3, 4, 6, 8, 12] as const;
+export const ROW_OPTIONS = [6, 8, 10, 12, 14, 16] as const;
 export const GUTTER_OPTIONS = [8, 12, 16, 24] as const;
 
 /**
@@ -84,8 +85,9 @@ export function marginsFromScheme(scheme: MarginScheme, format: SheetFormat = "p
 }
 
 /**
- * The gap is a fraction of the column.
- * Row count is chosen so each module is nearly square, or a golden rectangle.
+ * The grid is built from the text line.
+ * The gutter is one line. Each row is two lines. As many rows as fit are used,
+ * and whatever is left becomes part of the foot.
  */
 export function specFromRatios(
   columns: number,
@@ -94,16 +96,24 @@ export function specFromRatios(
   module: "square" | "golden" | "wide",
   format: SheetFormat = "portrait",
 ): GridSpec {
+  void gutterRatio;
+  void module;
   const margins = marginsFromScheme(scheme, format);
   const sheet = sheetSize(format);
   const innerW = sheet.width - margins.left - margins.right;
   const innerH = sheet.height - margins.top - margins.bottom;
-  const colW = innerW / (columns + (columns - 1) * gutterRatio);
-  const gutter = nearest(colW * gutterRatio, GUTTER_OPTIONS);
-  const fittedCol = (innerW - (columns - 1) * gutter) / columns;
-  const target =
-    module === "square" ? fittedCol : module === "golden" ? fittedCol / PHI : fittedCol * PHI;
-  const rows = nearest((innerH + gutter) / (target + gutter), ROW_OPTIONS);
+  let gutter: number = TEXT_LINE;
+  while (
+    gutter > GUTTER_OPTIONS[0] &&
+    (innerW - (columns - 1) * gutter) / columns < 36
+  ) {
+    const index = GUTTER_OPTIONS.indexOf(gutter as (typeof GUTTER_OPTIONS)[number]);
+    gutter = GUTTER_OPTIONS[Math.max(0, index - 1)] ?? GUTTER_OPTIONS[0];
+  }
+  const rowH = TEXT_LINE * 2;
+  const rows =
+    [...ROW_OPTIONS].reverse().find((count) => count * rowH + (count - 1) * gutter <= innerH) ??
+    ROW_OPTIONS[0];
   return normalizeSpec({ columns, rows, gutter, margins, format });
 }
 
@@ -137,7 +147,11 @@ export function gridGeometry(spec: GridSpec): GridGeom {
   const innerW = sheet.width - margins.left - margins.right;
   const innerH = sheet.height - margins.top - margins.bottom;
   const colW = (innerW - (columns - 1) * gutter) / columns;
-  const rowH = (innerH - (rows - 1) * gutter) / rows;
+  const line = TEXT_LINE;
+  let lines = 2;
+  while (lines > 1 && rows * (lines * line) + (rows - 1) * gutter > innerH + 0.5) lines -= 1;
+  const fitted = rows * (lines * line) + (rows - 1) * gutter;
+  const rowH = fitted <= innerH + 0.5 ? lines * line : Math.max(line, (innerH - (rows - 1) * gutter) / rows);
   const colX = Array.from({ length: columns }, (_, index) => margins.left + index * (colW + gutter));
   const rowY = Array.from({ length: rows }, (_, index) => margins.top + index * (rowH + gutter));
   const spanW = (column: number, span: number) => span * colW + Math.max(0, span - 1) * gutter;
@@ -145,19 +159,11 @@ export function gridGeometry(spec: GridSpec): GridGeom {
   return { spec: safe, width: sheet.width, height: sheet.height, colW, rowH, colX, rowY, innerW, innerH, spanW, spanH };
 }
 
-export function moduleKind(geom: GridGeom): "square" | "golden" | "free" {
-  const ratio = geom.rowH / geom.colW;
-  if (Math.abs(ratio - 1) < 0.1) return "square";
-  if (Math.abs(ratio - 1 / PHI) < 0.1 || Math.abs(ratio - PHI) < 0.1) return "golden";
-  return "free";
-}
-
 export function gridLabel(geom: GridGeom): string {
   const { columns, rows, gutter, margins } = geom.spec;
-  const kind = moduleKind(geom);
-  const moduleName = kind === "square" ? "square module" : kind === "golden" ? "golden module" : "module";
+  const lines = Math.max(1, Math.round(geom.rowH / TEXT_LINE));
   const frame = `${margins.left}/${margins.top}/${margins.right}/${margins.bottom}`;
-  return `${columns} × ${rows} · gap ${gutter} · ${MARGIN_SCHEMES[margins.scheme].name} ${frame} · ${moduleName}`;
+  return `${columns} × ${rows} · ${lines} lines · gap ${gutter} · ${MARGIN_SCHEMES[margins.scheme].name} ${frame}`;
 }
 
 /** Integer span whose pixel box is as close as possible to a golden rectangle. */

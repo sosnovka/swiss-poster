@@ -100,7 +100,8 @@ function stackText(
   let cursor = r + 1;
   const bottom = r + h;
   const room = bottom - cursor;
-  const titleH = mode === "full" ? Math.max(2, Math.min(room - 1, Math.round(h * 0.34))) : Math.max(2, Math.min(3, room - 1));
+  const titleH =
+    room >= 5 ? Math.max(3, Math.min(room - 2, mode === "full" ? Math.round(h * 0.4) : 3)) : Math.max(2, Math.min(3, room - 1));
   const headline = zone(c, cursor, w, Math.max(1, titleH));
   cursor += headline?.h ?? 0;
   let deck: Zone | null = null;

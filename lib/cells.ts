@@ -1,7 +1,7 @@
 import type { TypePlay } from "./design";
 import type { Zone } from "./engine";
 import type { GridGeom } from "./grid";
-import { TYPE_ROLES, type TypeRole } from "./type";
+import { TYPE_ROLES, lineUnit, type TypeRole } from "./type";
 
 /**
  * No inset. A capital's top and the left stem sit on the grid line.
@@ -48,10 +48,7 @@ function ladder(role: TypeRole): number[] {
 }
 
 function leadingFor(role: TypeRole): number {
-  if (role === "display") return 1.1;
-  if (role === "title") return 1.2;
-  if (role === "note") return 1.3;
-  return 1.35;
+  return lineUnit(role) / TYPE_ROLES[role][0];
 }
 
 /** Break a paragraph into lines the way the poster paints them. */
@@ -77,7 +74,12 @@ export function wrapLines(text: string, font: number, innerWidth: number): strin
 }
 
 export function lineBox(font: number, leading: number): number {
-  return Math.max(1, Math.floor(font * leading));
+  return Math.max(1, Math.round(font * leading));
+}
+
+/** A reading line of about nine words. Longer text stays inside this measure. */
+export function readingMeasure(font: number): number {
+  return Math.round(9 * 6 * font * WIDTH);
 }
 
 /** Lines that start above `clipY`. The rest has to live somewhere else. */
@@ -185,6 +187,14 @@ function makeBlock(
   const innerW = box.width - CELL_PAD * 2;
   const innerH = box.height - CELL_PAD * 2;
   if (innerW < 8 || innerH < 8) return null;
+  const inset = zone.tone === "accent" || zone.tone === "ink" ? 8 : 0;
+  if (inset && box.width > inset * 2 + 24) {
+    box.left += inset;
+    box.width -= inset * 2;
+  }
+  if ((role === "text" || role === "note") && box.width > readingMeasure(chooseFont(role))) {
+    box.width = readingMeasure(chooseFont(role));
+  }
   const leading = leadingFor(role);
   const flow = role === "text" || role === "note";
   return {
