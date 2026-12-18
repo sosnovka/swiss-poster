@@ -1,4 +1,4 @@
 :HL["/swiss-poster/_next/static/chunks/0unxe-yc5l05f.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"uj2ff6rVzwQLdiPxldCiO","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"hDAkDG9j-Vkc_khoYGbKn","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
