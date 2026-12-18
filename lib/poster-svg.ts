@@ -1,7 +1,7 @@
 import type { Design } from "./design";
 import { contrast } from "./color";
 import { num, plate } from "./prints";
-import { typeset, type Box } from "./setting";
+import { fitText, typeset, type Box } from "./setting";
 import type { Hierarchy } from "./summarize";
 
 function rectangle({ x, y, w, h }: Box, fill: string) {
@@ -166,7 +166,7 @@ export function posterSvg(design: Design, copy: Hierarchy): string {
   const info = notes && hasNotes ? captions(notes, copy, design) : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
     ${rectangle({ x: 0, y: 0, w: W, h: H }, p.paper)}
-    <g id="figures">${figures}</g><g id="type">${ground}${type}${info}</g></svg>`;
+    <g id="figures">${figures}</g><g id="type">${ground}${type}<g data-role="captions">${info}</g></g></svg>`;
 }
 
 function captions(box: Box, copy: Hierarchy, d: Design) {
@@ -190,37 +190,54 @@ function captions(box: Box, copy: Hierarchy, d: Design) {
       ? Math.min(c, dense ? (box.h < 95 ? 2 : 3) : 4)
       : Math.max(1, Math.floor(box.h / (dense ? 116 : 72))),
   );
-  const step = (box.h + gap) / count;
-  return entries
-    .slice(0, count)
-    .map(({ heading, body }, i) => {
-      const col = Math.round((i * c) / count);
-      const span = Math.round(((i + 1) * c) / count) - col;
-      const x = across ? g.colX[col] : box.x,
-        w = across ? g.spanW(col, span) : box.w;
-      const y = box.y + (across ? 0 : i * step),
-        h = across ? box.h : step - gap;
-      const rule = rectangle({ x, y, w, h: 2 }, ink);
-      const label =
-        copy.mode === "structured" ? "" : String(i + 1).padStart(2, "0") + "  ";
-      const size = across ? 21 : 24;
-      const headH = body
-        ? Math.min(h * 0.43, heading.length > 22 ? 54 : 28)
-        : h - 9;
-      const title = typeset(
-        { x, y: y + 8, w, h: headH },
+  if (!count) return "";
+  // Subdivide the caption strip evenly, including on grids such as 8 ÷ 3.
+  const step = ((across ? box.w : box.h) + gap) / count;
+  const w = across ? step - gap : box.w;
+  const h = across ? box.h : step - gap;
+  const visible = entries.slice(0, count);
+  const longLabel = visible.some(
+    ({ body, heading }) => body && heading.length > 22,
+  );
+  const headH = Math.min(h * 0.43, longLabel ? 54 : 28);
+  const maxHeading = across ? 21 : 24;
+  const headingInk = !across && contrast(accent, paper) > 4.5 ? accent : ink;
+  const cells = visible.map(({ heading, body }, i) => {
+    const x = box.x + (across ? i * step : 0);
+    const y = box.y + (across ? 0 : i * step);
+    const label =
+      copy.mode === "structured" ? "" : String(i + 1).padStart(2, "0") + "  ";
+    return {
+      rule: rectangle({ x, y, w, h: 2 }, ink),
+      title: fitText(
+        { x, y: y + 8, w, h: body ? headH : h - 9 },
         label + heading,
-        size,
-        !across && contrast(accent, paper) > 4.5 ? accent : ink,
-      );
-      const bodyBox = { x, y: y + 9 + headH, w, h: h - 9 - headH };
-      const paragraph = typeset(bodyBox, body, 18, ink, {
-        bold: false,
-        min: 10,
-      });
-      // Drop optional detail as a unit if it would fall below caption size.
-      return rule + title + paragraph;
-    })
+        maxHeading,
+        headingInk,
+      ),
+      paragraph: fitText(
+        { x, y: y + 9 + headH, w, h: h - 9 - headH },
+        body,
+        18,
+        ink,
+        { bold: false, min: 10 },
+      ),
+    };
+  });
+  const headingSize = Math.min(
+    ...cells.map((cell) => cell.title?.size ?? maxHeading),
+  );
+  const bodySize = Math.min(
+    Math.max(10, headingSize * 0.88),
+    ...cells.map((cell) => cell.paragraph?.size ?? 18),
+  );
+  return cells
+    .map(
+      ({ rule, title, paragraph }) =>
+        rule +
+        (title?.render(headingSize) ?? "") +
+        (paragraph?.render(bodySize) ?? ""),
+    )
     .join("");
 }
 

@@ -7,7 +7,7 @@ import { FORMAT_IDS } from "./sheet";
 import { typeset } from "./setting";
 import { posterSvg } from "./poster-svg";
 import { structureText } from "./summarize";
-import { MARKET } from "./samples";
+import { CONCERT, MARKET } from "./samples";
 
 it("renders every plate in every layout and format with finite geometry", () => {
   const copy = structureText(MARKET, 42);
@@ -80,4 +80,65 @@ it("offers four complete pages of distinct reproducible graphics", () => {
     });
     assert.equal(new Set(prints).size, 64);
   }
+});
+
+it("subdivides an eight-column grid into equal concert captions with aligned baselines", () => {
+  for (const format of FORMAT_IDS) {
+    const d = composeDesign(42, { columns: 8 }, 0, format);
+    d.edition.layout = "Bleed";
+    const svg = posterSvg(d, structureText(CONCERT, 42));
+    const rules = [
+      ...svg.matchAll(
+        /<rect x="([^"]+)" y="[^"]+" width="([^"]+)" height="2"/g,
+      ),
+    ];
+    assert.equal(rules.length, 3);
+    const width = (d.composition.geom.innerW - 2 * d.spec.gutter) / 3;
+    for (const [i, [, x, w]] of rules.entries()) {
+      assert.ok(Math.abs(+w - width) < 0.01);
+      assert.ok(
+        Math.abs(+x - d.spec.margins.left - i * (width + d.spec.gutter)) < 0.01,
+      );
+    }
+    for (const labels of [
+      ["Tonhalle Zürich", "24. Oktober 1968", "Werke von"],
+      ["Grosser Saal", "Donnerstag, 20 Uhr", "Bartók, Berg, Webern"],
+    ]) {
+      const lines = [
+        ...svg.matchAll(
+          /<text x="[^"]+" y="([^"]+)".*?font-size="([^"]+)".*?>(.*?)<\/text>/g,
+        ),
+      ].filter((match) => labels.includes(match[3]));
+      assert.equal(lines.length, 3);
+      assert.equal(new Set(lines.map((line) => line[1])).size, 1);
+      assert.equal(new Set(lines.map((line) => line[2])).size, 1);
+    }
+  }
+});
+
+it("keeps one size per caption role across layouts, including wrapped text", () => {
+  const copy = structureText(CONCERT, 42);
+  copy.sections[1].heading = "Donnerstag, 24. Oktober 1968";
+  copy.sections[2].body = "Béla Bartók, Alban Berg und Anton Webern";
+  for (const format of FORMAT_IDS)
+    for (const layout of LAYOUT_NAMES) {
+      const design = composeDesign(42, { columns: 4 }, 0, format);
+      design.edition.layout = layout;
+      const svg = posterSvg(design, copy);
+      const captions = svg
+        .split('<g data-role="captions">')[1]
+        .split("</g>")[0];
+      assert.ok(captions.length > 0);
+      for (const weight of [400, 700]) {
+        const sizes = [
+          ...captions.matchAll(/font-weight="(\d+)" font-size="([\d.]+)"/g),
+        ]
+          .filter((m) => +m[1] === weight)
+          .map((m) => m[2]);
+        assert.ok(
+          new Set(sizes).size <= 1,
+          format + " " + layout + " " + weight,
+        );
+      }
+    }
 });
