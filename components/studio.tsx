@@ -10,6 +10,8 @@ import {
 } from "react";
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Grid3X3,
   Redo2,
@@ -28,7 +30,7 @@ import {
 } from "lucide-react";
 import { PosterFrame } from "./poster/sheet";
 import { composeDesign, DEFAULT_SEED, type Texture } from "@/lib/design";
-import { FAMILIES, plate } from "@/lib/prints";
+import { FAMILIES, GRAPHIC_PAGES, PAGE_SIZE, plate } from "@/lib/prints";
 import {
   STOCKS,
   stock,
@@ -130,7 +132,12 @@ function vector(body: string, name: string) {
 const thumbnails = FAMILIES.map((family) =>
   plate(
     { family, density: 9, rotation: 0, variant: 42 },
-    { paper: "#fff", ink: "#181818", accent: "#181818", second: "#777" },
+    {
+      paper: "#fff",
+      ink: "currentColor",
+      accent: "var(--plate-accent)",
+      second: "var(--plate-second)",
+    },
   ),
 );
 
@@ -158,6 +165,8 @@ function Workspace() {
   const sheet = useRef<HTMLDivElement>(null);
   const d = useMemo(() => compose(s), [s]);
   const e = d.edition;
+  const [browsing, browse] = useState<number | null>(null);
+  const page = browsing ?? Math.floor(FAMILIES.indexOf(e.family) / PAGE_SIZE);
   const copy = useMemo(() => structureText(s.text, s.seed), [s.text, s.seed]);
   const change = useCallback(
     (patch: Partial<Draft>, continuous = false) => {
@@ -165,6 +174,11 @@ function Workspace() {
         past.current = [...past.current.slice(-39), s];
       editing.current = continuous;
       future.current = [];
+      if (
+        patch.seed != null ||
+        (patch.print?.family !== s.print?.family && patch.print)
+      )
+        browse(null);
       set({ ...s, ...patch });
     },
     [s],
@@ -180,6 +194,7 @@ function Workspace() {
       if (next) {
         end();
         (redo ? past : future).current.push(s);
+        browse(null);
         set(next);
       }
     },
@@ -505,7 +520,7 @@ function Workspace() {
                   </button>
                 </h2>
                 <div className="plates">
-                  {FAMILIES.map((family, i) => (
+                  {GRAPHIC_PAGES[page].map((family, i) => (
                     <button
                       key={family}
                       title={family}
@@ -514,10 +529,45 @@ function Workspace() {
                     >
                       <svg
                         viewBox="0 0 100 100"
-                        dangerouslySetInnerHTML={{ __html: thumbnails[i] }}
+                        dangerouslySetInnerHTML={{
+                          __html: thumbnails[page * PAGE_SIZE + i],
+                        }}
                       />
                     </button>
                   ))}
+                </div>
+                <div
+                  className="graphic-pages"
+                  role="group"
+                  aria-label="Graphic pages"
+                >
+                  <button
+                    title="Previous graphic page"
+                    onClick={() =>
+                      browse(
+                        (page + GRAPHIC_PAGES.length - 1) %
+                          GRAPHIC_PAGES.length,
+                      )
+                    }
+                  >
+                    <ChevronLeft />
+                  </button>
+                  {GRAPHIC_PAGES.map((families, index) => (
+                    <button
+                      key={families[0]}
+                      aria-label={`Graphic page ${index + 1}`}
+                      aria-current={page === index ? "page" : undefined}
+                      onClick={() => browse(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                  <button
+                    title="Next graphic page"
+                    onClick={() => browse((page + 1) % GRAPHIC_PAGES.length)}
+                  >
+                    <ChevronRight />
+                  </button>
                 </div>
                 {slider("Density", "density", 4, 26, "")}
                 {slider("Rotation", "rotation", 0, 360, "°")}

@@ -404,9 +404,11 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  margin-bottom: 15px;
+  margin-bottom: 8px;
 }
 .plates button {
+  --plate-accent: #363634;
+  --plate-second: #777;
   background: #f5f5f2;
   border-radius: 5px;
   height: 47px;
@@ -420,9 +422,37 @@
   border: 1.5px solid var(--hot);
   background: #fff2ef;
 }
-.plates button[aria-pressed="true"] svg {
-  filter: brightness(0) saturate(100%) invert(32%) sepia(82%) saturate(4000%)
-    hue-rotate(351deg);
+.plates button[aria-pressed="true"],
+.plates button:hover {
+  color: var(--hot);
+  --plate-accent: #d42b18;
+  --plate-second: #ff7968;
+}
+.graphic-pages {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.graphic-pages button {
+  height: 28px;
+  width: 30px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: #5a5a56;
+}
+.graphic-pages button:first-child {
+  margin-right: auto;
+}
+.graphic-pages button:last-child {
+  margin-left: auto;
+}
+.graphic-pages button:hover {
+  background: #f5f5f2;
+}
+.graphic-pages button[aria-current] {
+  background: #191917;
+  color: white;
 }
 .plates svg {
   width: 31px;

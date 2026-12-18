@@ -2,7 +2,7 @@ import { it } from "node:test";
 import assert from "node:assert/strict";
 import { composeDesign } from "./design";
 import { LAYOUT_NAMES, STYLES } from "./edition";
-import { FAMILIES } from "./prints";
+import { FAMILIES, GRAPHIC_PAGES, plate } from "./prints";
 import { FORMAT_IDS } from "./sheet";
 import { typeset } from "./setting";
 import { posterSvg } from "./poster-svg";
@@ -59,4 +59,25 @@ it("escapes pasted markup in the preview and SVG", () => {
   const svg = posterSvg(composeDesign(42), copy);
   assert.doesNotMatch(svg, /<script/i);
   assert.match(svg, /&lt;script&gt;/);
+});
+
+it("offers four complete pages of distinct reproducible graphics", () => {
+  assert.deepEqual(
+    GRAPHIC_PAGES.map((page) => page.length),
+    [16, 16, 16, 16],
+  );
+  assert.deepEqual(GRAPHIC_PAGES.flat(), FAMILIES);
+  assert.equal(new Set(FAMILIES).size, 64);
+  const { palette } = composeDesign(42);
+  for (const density of [4, 9, 26]) {
+    const prints = FAMILIES.map((family) => {
+      const settings = { family, density, rotation: 0, variant: 42 };
+      const svg = plate(settings, palette);
+      assert.match(svg, /<(circle|ellipse|path) /);
+      assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+      assert.equal(svg, plate(settings, palette));
+      return svg;
+    });
+    assert.equal(new Set(prints).size, 64);
+  }
 });

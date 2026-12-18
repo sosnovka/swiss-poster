@@ -2,7 +2,7 @@
 
 [Open the public studio](https://sosnovka.github.io/swiss-poster/)
 
-Compose Swiss posters from writing in your browser. Choose one of 16 vector graphics, adjust its density, angle and scale, and set the text in 14 modular layouts. Six previews show alternative posters. Lock individual settings to carry them through Randomize.
+Compose Swiss posters from writing in your browser. Choose one of 64 vector graphics across four pages, adjust its density, angle and scale, and set the text in 14 modular layouts. Six previews show alternative posters. Lock individual settings to carry them through Randomize.
 
 The Text tab accepts plain writing or Markdown. Use a single # heading for an exact headline and ## headings for sections. Prose is summarized locally. Each layout selects supporting copy to fit its space. Echo crops a second impression of the initial while keeping the reading copy intact.
 
