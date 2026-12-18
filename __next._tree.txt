@@ -4,4 +4,4 @@
 :HL["/swiss-poster/_next/static/media/ec33ee2db8337cf3-s.p.3fktc8x8zr9e8.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/swiss-poster/_next/static/media/f44e0976e40b7eea-s.p.1e3bxj0ebt1gg.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"hDAkDG9j-Vkc_khoYGbKn","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"XZacZPatZipNv1fF5dPeT","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
