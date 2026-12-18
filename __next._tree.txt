@@ -1,7 +1,7 @@
-:HL["/swiss-poster/_next/static/chunks/07xk8lzh1ves-.css","style"]
+:HL["/swiss-poster/_next/static/chunks/0unxe-yc5l05f.css","style"]
 :HL["/swiss-poster/_next/static/media/4a0b7dd978568ff2-s.p.3fofz6dws3mg0.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/swiss-poster/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/swiss-poster/_next/static/media/ec33ee2db8337cf3-s.p.3fktc8x8zr9e8.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/swiss-poster/_next/static/media/f44e0976e40b7eea-s.p.1e3bxj0ebt1gg.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"9dvHc_KHWbZ5NvptPXrwu","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"uj2ff6rVzwQLdiPxldCiO","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
