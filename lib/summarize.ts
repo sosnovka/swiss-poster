@@ -517,7 +517,7 @@ function fromBlocks(
   rand: () => number,
 ): Omit<Hierarchy, "words" | "unit" | "truncated"> {
   const headlineSource = doc.title ?? doc.blocks[0]?.heading ?? "Untitled";
-  const headline = trimPhrase(headlineSource, 12) || headlineSource;
+  const headline = doc.title || trimPhrase(headlineSource, 12) || headlineSource;
   const sectionBlocks = doc.title ? doc.blocks : doc.blocks.slice(1);
   const deckSource =
     doc.preface ||

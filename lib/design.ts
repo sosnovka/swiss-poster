@@ -1,9 +1,9 @@
+import { edition, stock, STOCKS, type Edition } from "./edition";
 import { isDark } from "./color";
 import {
   ARCHETYPE_NAME,
   ARCHETYPES,
   DIVISIONS,
-  TREATMENTS,
   buildComposition,
   randomSpec,
   type Archetype,
@@ -53,6 +53,7 @@ export function typePlayName(play: TypePlay): string {
 }
 
 export type Design = {
+  edition: Edition;
   seed: number;
   layout: LayoutId;
   layoutName: string;
@@ -108,7 +109,12 @@ export function composeDesign(
   format: SheetFormat = "portrait",
 ): Design {
   const rand = mulberry32(seed);
-  const palette = generatePalette(seed + paletteSalt * 9973 + 0x51e);
+  const palette =
+    seed === DEFAULT_SEED && !paletteSalt
+      ? stock(0)
+      : !paletteSalt && seed % 2
+        ? stock(Math.floor(seed / 2) % STOCKS.length)
+        : generatePalette(seed + paletteSalt * 9973 + 0x51e);
   const layout = ARCHETYPES[Math.floor(rand() * ARCHETYPES.length)];
   const treatmentRoll = [
     "stack",
@@ -122,15 +128,19 @@ export function composeDesign(
     "captions",
     "vertical",
   ] as const;
-  const treatment = treatmentRoll[Math.floor(rand() * treatmentRoll.length)] ?? "stack";
+  const treatment =
+    treatmentRoll[Math.floor(rand() * treatmentRoll.length)] ?? "stack";
   const division = DIVISIONS[Math.floor(rand() * DIVISIONS.length)];
   const flipX = rand() > 0.5;
   const shape = SHAPES[Math.floor(rand() * SHAPES.length)];
   const textures: Texture[] = ["fiber", "halftone", "fiber", "none"];
   const texture = textures[Math.floor(rand() * textures.length)];
   const mark = String(1 + Math.floor(rand() * 16)).padStart(2, "0");
-  const typeRoll = TYPE_PLAYS[Math.floor(mulberry32(seed + 29)() * TYPE_PLAYS.length)] ?? "solid";
-  const contrast = CONTRASTS[Math.floor(mulberry32(seed + 53)() * CONTRASTS.length)] ?? "type";
+  const typeRoll =
+    TYPE_PLAYS[Math.floor(mulberry32(seed + 29)() * TYPE_PLAYS.length)] ??
+    "solid";
+  const contrast =
+    CONTRASTS[Math.floor(mulberry32(seed + 53)() * CONTRASTS.length)] ?? "type";
   let typePlay = typeRoll;
   if (contrast === "type" && typePlay === "solid") typePlay = "scale";
   if (contrast === "shape" || contrast === "poster") typePlay = "solid";
@@ -142,11 +152,18 @@ export function composeDesign(
     format,
     margins: marginsFromScheme(scheme, format),
   });
-  const composition = buildComposition(layout, treatment, division, flipX, spec);
+  const composition = buildComposition(
+    layout,
+    treatment,
+    division,
+    flipX,
+    spec,
+  );
   const graphics = generateGraphics(seed, composition, contrast !== "type");
 
   return {
     seed,
+    edition: edition(seed),
     layout,
     layoutName: ARCHETYPE_NAME[layout],
     treatment,

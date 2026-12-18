@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { contrast } from "./color";
 import { LAYOUTS, TYPE_PLAYS, composeDesign } from "./design";
-import { textZones } from "./engine";
 import { paintBox, spreadApart } from "./marks";
 import { paletteIsUsable } from "./palette";
 
@@ -32,7 +31,6 @@ describe("poster system", () => {
         field: design.composition.zones.field,
         shape: design.composition.zones.shape,
       };
-      const texts = textZones(design.composition.zones);
       const figures = design.graphics.filter((graphic) => graphic.role === "figure");
       const stage =
         field && shape ? (field.w * field.h >= shape.w * shape.h ? field : shape) : (field ?? shape);

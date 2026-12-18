@@ -38,3 +38,14 @@ export const SAMPLES: Sample[] = [
   { id: "manifesto", label: "Manifesto", text: MANIFESTO },
   { id: "market", label: "Market", text: MARKET },
 ];
+
+export const CONCERT = `# musica viva
+
+## Tonhalle Zürich
+Grosser Saal
+
+## 24. Oktober 1968
+Donnerstag, 20 Uhr
+
+## Werke von
+Bartók, Berg, Webern`;

@@ -70,10 +70,14 @@ export function minorCount(total: number, fraction: number): number {
 }
 
 /** Scale a margin recipe so the two sides together take about a sixth of the width. */
-export function marginsFromScheme(scheme: MarginScheme, format: SheetFormat = "portrait"): Margins {
+export function marginsFromScheme(
+  scheme: MarginScheme,
+  format: SheetFormat = "portrait",
+): Margins {
   const parts = MARGIN_SCHEMES[scheme];
   const across = parts.left + parts.right || parts.top + parts.bottom || 1;
-  const unit = (sheetSize(format).width * (scheme === "trim" ? 0.12 : 0.17)) / across;
+  const unit =
+    (sheetSize(format).width * (scheme === "trim" ? 0.12 : 0.17)) / across;
   const edge = (part: number) => Math.round((part * unit) / 4) * 4;
   return {
     scheme,
@@ -107,12 +111,16 @@ export function specFromRatios(
     gutter > GUTTER_OPTIONS[0] &&
     (innerW - (columns - 1) * gutter) / columns < 36
   ) {
-    const index = GUTTER_OPTIONS.indexOf(gutter as (typeof GUTTER_OPTIONS)[number]);
+    const index = GUTTER_OPTIONS.indexOf(
+      gutter as (typeof GUTTER_OPTIONS)[number],
+    );
     gutter = GUTTER_OPTIONS[Math.max(0, index - 1)] ?? GUTTER_OPTIONS[0];
   }
   const rowH = TEXT_LINE * 2;
   const rows =
-    [...ROW_OPTIONS].reverse().find((count) => count * rowH + (count - 1) * gutter <= innerH) ??
+    [...ROW_OPTIONS]
+      .reverse()
+      .find((count) => count * rowH + (count - 1) * gutter <= innerH) ??
     ROW_OPTIONS[0];
   return normalizeSpec({ columns, rows, gutter, margins, format });
 }
@@ -130,13 +138,21 @@ export function normalizeSpec(spec: GridSpec): GridSpec {
     return index > 0 ? options[index - 1] : value;
   };
   while (
-    (sheet.width - margins.left - margins.right - (columns - 1) * gutter) / columns < minField &&
+    (sheet.width - margins.left - margins.right - (columns - 1) * gutter) /
+      columns <
+      minField &&
     gutter !== GUTTER_OPTIONS[0]
   ) {
     const next = shrink(gutter, GUTTER_OPTIONS);
     if (next === gutter) break;
     gutter = next;
   }
+  while (
+    rows * TEXT_LINE + (rows - 1) * gutter >
+      sheet.height - margins.top - margins.bottom &&
+    gutter > 8
+  )
+    gutter = shrink(gutter, GUTTER_OPTIONS);
   return { columns, rows, gutter, margins, format };
 }
 
@@ -148,15 +164,45 @@ export function gridGeometry(spec: GridSpec): GridGeom {
   const innerH = sheet.height - margins.top - margins.bottom;
   const colW = (innerW - (columns - 1) * gutter) / columns;
   const line = TEXT_LINE;
-  let lines = 2;
-  while (lines > 1 && rows * (lines * line) + (rows - 1) * gutter > innerH + 0.5) lines -= 1;
+  let lines = Math.max(
+    2,
+    Math.floor((innerH - (rows - 1) * gutter) / (rows * line)),
+  );
+  while (
+    lines > 1 &&
+    rows * (lines * line) + (rows - 1) * gutter > innerH + 0.5
+  )
+    lines -= 1;
   const fitted = rows * (lines * line) + (rows - 1) * gutter;
-  const rowH = fitted <= innerH + 0.5 ? lines * line : Math.max(line, (innerH - (rows - 1) * gutter) / rows);
-  const colX = Array.from({ length: columns }, (_, index) => margins.left + index * (colW + gutter));
-  const rowY = Array.from({ length: rows }, (_, index) => margins.top + index * (rowH + gutter));
-  const spanW = (column: number, span: number) => span * colW + Math.max(0, span - 1) * gutter;
-  const spanH = (row: number, span: number) => span * rowH + Math.max(0, span - 1) * gutter;
-  return { spec: safe, width: sheet.width, height: sheet.height, colW, rowH, colX, rowY, innerW, innerH, spanW, spanH };
+  const rowH =
+    fitted <= innerH + 0.5
+      ? lines * line
+      : (innerH - (rows - 1) * gutter) / rows;
+  const colX = Array.from(
+    { length: columns },
+    (_, index) => margins.left + index * (colW + gutter),
+  );
+  const rowY = Array.from(
+    { length: rows },
+    (_, index) => margins.top + index * (rowH + gutter),
+  );
+  const spanW = (column: number, span: number) =>
+    span * colW + Math.max(0, span - 1) * gutter;
+  const spanH = (row: number, span: number) =>
+    span * rowH + Math.max(0, span - 1) * gutter;
+  return {
+    spec: safe,
+    width: sheet.width,
+    height: sheet.height,
+    colW,
+    rowH,
+    colX,
+    rowY,
+    innerW,
+    innerH,
+    spanW,
+    spanH,
+  };
 }
 
 export function gridLabel(geom: GridGeom): string {
@@ -167,7 +213,11 @@ export function gridLabel(geom: GridGeom): string {
 }
 
 /** Integer span whose pixel box is as close as possible to a golden rectangle. */
-export function goldenSpan(geom: GridGeom, maxW: number, maxH: number): { w: number; h: number } {
+export function goldenSpan(
+  geom: GridGeom,
+  maxW: number,
+  maxH: number,
+): { w: number; h: number } {
   let best = { w: 1, h: 1, error: Number.POSITIVE_INFINITY };
   const widthLimit = Math.max(1, Math.min(maxW, geom.spec.columns));
   const heightLimit = Math.max(1, Math.min(maxH, geom.spec.rows));

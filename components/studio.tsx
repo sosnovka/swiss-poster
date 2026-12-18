@@ -1,17 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { PosterFrame } from "@/components/poster/sheet";
 import {
-  composeDesign,
-  DEFAULT_SEED,
-  textureName,
-  typePlayName,
-} from "@/lib/design";
-import { graphicSummary } from "@/lib/marks";
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import {
+  ChevronDown,
+  Download,
+  Grid3X3,
+  Redo2,
+  RefreshCw,
+  RotateCcw,
+  Shuffle,
+  Undo2,
+  RectangleVertical,
+  Square,
+  RectangleHorizontal,
+  LockKeyhole,
+  LockKeyholeOpen,
+  Dices,
+  Maximize,
+  Minimize,
+} from "lucide-react";
+import { PosterFrame } from "./poster/sheet";
+import { composeDesign, DEFAULT_SEED, type Texture } from "@/lib/design";
+import { FAMILIES, plate } from "@/lib/prints";
+import {
+  STOCKS,
+  stock,
+  LAYOUT_NAMES,
+  STYLES,
+  type Edition,
+} from "@/lib/edition";
+import { isDark } from "@/lib/color";
 import {
   COLUMN_OPTIONS,
   GUTTER_OPTIONS,
@@ -22,610 +47,733 @@ import {
   type MarginScheme,
 } from "@/lib/grid";
 import { gridSvg, posterSvg } from "@/lib/poster-svg";
-import { FORMATS, isSheetFormat, type SheetFormat } from "@/lib/sheet";
-import { SAMPLES } from "@/lib/samples";
-import { measure, structureText } from "@/lib/summarize";
-import { showHeading, showHeadline, showKicker } from "@/lib/type";
-import { cn } from "@/lib/utils";
+import {
+  FORMATS,
+  FORMAT_IDS,
+  isSheetFormat,
+  type SheetFormat,
+} from "@/lib/sheet";
+import { CONCERT, SAMPLES } from "@/lib/samples";
+import { structureText } from "@/lib/summarize";
 
-type Snapshot = {
+type Draft = {
   text: string;
   seed: number;
-  grid: Partial<GridSpec> | null;
   ink: number;
   format: SheetFormat;
+  grid?: Partial<GridSpec>;
+  print?: Partial<Edition>;
+  stock?: number;
+  paletteSeed?: number;
+  texture?: Texture;
 };
-
-const TEXT_KEY = "raster-draft";
-const SEED_KEY = "raster-seed";
-const INK_KEY = "raster-ink";
-const FORMAT_KEY = "raster-format";
-
-function randomSeed(): number {
-  const buffer = new Uint32Array(1);
-  crypto.getRandomValues(buffer);
-  return buffer[0] || 1;
-}
-
-function readSeed(value: string | null): number | null {
-  if (!value || !/^\d+$/.test(value)) return null;
-  const seed = Number(value);
-  return Number.isSafeInteger(seed) ? seed : null;
-}
-
-const listeners = new Set<() => void>();
-
-function subscribe(onStoreChange: () => void) {
-  listeners.add(onStoreChange);
-  return () => listeners.delete(onStoreChange);
-}
-
-function emit() {
-  listeners.forEach((listener) => listener());
-}
-
-function readText(): string {
+const initial: Draft = {
+  text: CONCERT,
+  seed: DEFAULT_SEED,
+  ink: 0,
+  format: "portrait",
+};
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+const samples = [
+  { id: "concert", label: "Musica viva", text: CONCERT },
+  ...SAMPLES,
+];
+const formats = [RectangleVertical, Square, RectangleHorizontal];
+const subscribe = () => () => {};
+function restore(): Draft {
   try {
-    return localStorage.getItem(TEXT_KEY) ?? "";
+    const params = new URLSearchParams(location.search);
+    const read = (key: string) =>
+      params.get(key) ?? localStorage.getItem("raster-" + key);
+    const format = params.has("seed") ? params.get("format") : read("format");
+    const seed = Number(read("seed")) || DEFAULT_SEED;
+    const saved = JSON.parse(localStorage.getItem("raster-settings") || "null");
+    return {
+      ...initial,
+      ...(seed === saved?.seed && !params.has("seed") ? saved : {}),
+      text: localStorage.getItem("raster-draft") ?? CONCERT,
+      seed,
+      ink: Number(params.has("seed") ? params.get("ink") : read("ink")) || 0,
+      format: format && isSheetFormat(format) ? format : "portrait",
+    };
   } catch {
-    return "";
+    return initial;
   }
 }
-
-function readCurrentSeed(): number {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return readSeed(params.get("seed")) ?? readSeed(localStorage.getItem(SEED_KEY)) ?? DEFAULT_SEED;
-  } catch {
-    return DEFAULT_SEED;
-  }
+function compose(s: Draft) {
+  const d = composeDesign(s.seed, s.grid, s.ink, s.format);
+  const palette =
+    s.stock != null
+      ? stock(s.stock)
+      : s.paletteSeed != null
+        ? composeDesign(s.paletteSeed, undefined, s.ink).palette
+        : d.palette;
+  return {
+    ...d,
+    palette,
+    darkPaper: isDark(palette.paper),
+    edition: { ...d.edition, ...s.print },
+    texture: s.texture ?? d.texture,
+  };
 }
-
-function writeText(text: string) {
-  localStorage.setItem(TEXT_KEY, text);
-  emit();
+function download(url: string, name: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
 }
-
-function writeSeed(next: number) {
-  localStorage.setItem(SEED_KEY, String(next));
-  const url = new URL(window.location.href);
-  url.searchParams.set("seed", String(next));
-  window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
-  emit();
+function vector(body: string, name: string) {
+  const url = URL.createObjectURL(new Blob([body], { type: "image/svg+xml" }));
+  download(url, name + ".svg");
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
-
-function readInk(): number {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get("ink");
-    if (fromUrl && /^\d+$/.test(fromUrl)) {
-      const ink = Number(fromUrl);
-      if (Number.isSafeInteger(ink)) return ink;
-    }
-    if (params.get("seed")) return 0;
-    const stored = localStorage.getItem(INK_KEY);
-    if (stored && /^\d+$/.test(stored)) return Number(stored);
-  } catch {
-    return 0;
-  }
-  return 0;
-}
-
-function readFormat(): SheetFormat {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get("format");
-    if (fromUrl && isSheetFormat(fromUrl)) return fromUrl;
-    if (params.get("seed")) return "portrait";
-    const stored = localStorage.getItem(FORMAT_KEY);
-    if (stored && isSheetFormat(stored)) return stored;
-  } catch {
-    return "portrait";
-  }
-  return "portrait";
-}
-
-function writeFormat(next: SheetFormat) {
-  localStorage.setItem(FORMAT_KEY, next);
-  const url = new URL(window.location.href);
-  if (next === "portrait") url.searchParams.delete("format");
-  else url.searchParams.set("format", next);
-  window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
-  emit();
-}
-
-function writeInk(next: number) {
-  const ink = Math.max(0, next);
-  localStorage.setItem(INK_KEY, String(ink));
-  const url = new URL(window.location.href);
-  if (ink === 0) url.searchParams.delete("ink");
-  else url.searchParams.set("ink", String(ink));
-  window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
-  emit();
-}
+const thumbnails = FAMILIES.map((family) =>
+  plate(
+    { family, density: 9, rotation: 0, variant: 42 },
+    { paper: "#fff", ink: "#181818", accent: "#181818", second: "#777" },
+  ),
+);
 
 export function Studio() {
-  const draft = useSyncExternalStore(subscribe, readText, () => "");
-  const seed = useSyncExternalStore(subscribe, readCurrentSeed, () => DEFAULT_SEED);
-  const ink = useSyncExternalStore(subscribe, readInk, () => 0);
-  const format = useSyncExternalStore(subscribe, readFormat, () => "portrait" as SheetFormat);
-  const [revealGrid, setRevealGrid] = useState(false);
-  const [gridOverride, setGridOverride] = useState<Partial<GridSpec> | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [exportError, setExportError] = useState("");
-  const [canUndo, setCanUndo] = useState(false);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const past = useRef<Snapshot[]>([]);
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  return ready ? <Workspace /> : null;
+}
+function Workspace() {
+  const [s, set] = useState(restore);
+  const [tab, setTab] = useState("Design");
+  const [grid, showGrid] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [batch, setBatch] = useState(0);
+  const [locks, lock] = useState<string[]>([]);
+  const past = useRef<Draft[]>([]),
+    future = useRef<Draft[]>([]);
   const editing = useRef(false);
-
-  const remember = useCallback(() => {
-    past.current.push({
-      text: readText(),
-      seed: readCurrentSeed(),
-      grid: gridOverride,
-      ink: readInk(),
-      format: readFormat(),
-    });
-    if (past.current.length > 40) past.current.shift();
-    setCanUndo(true);
-  }, [gridOverride]);
-
-  const undo = useCallback(() => {
-    const previous = past.current.pop();
-    setCanUndo(past.current.length > 0);
-    if (!previous) return;
+  const sheet = useRef<HTMLDivElement>(null);
+  const d = useMemo(() => compose(s), [s]);
+  const e = d.edition;
+  const copy = useMemo(() => structureText(s.text, s.seed), [s.text, s.seed]);
+  const change = useCallback(
+    (patch: Partial<Draft>, continuous = false) => {
+      if (!continuous || !editing.current)
+        past.current = [...past.current.slice(-39), s];
+      editing.current = continuous;
+      future.current = [];
+      set({ ...s, ...patch });
+    },
+    [s],
+  );
+  const end = () => {
     editing.current = false;
-    setGridOverride(previous.grid);
-    writeText(previous.text);
-    writeSeed(previous.seed);
-    writeInk(previous.ink);
-    writeFormat(previous.format);
-  }, []);
-
-  const randomize = useCallback(() => {
-    setExportError("");
-    remember();
-    editing.current = false;
-    setGridOverride(null);
-    writeSeed(randomSeed());
-    writeInk(0);
-  }, [remember]);
-
-  const recolor = useCallback(() => {
-    remember();
-    writeInk(readInk() + 1);
-  }, [remember]);
-
+  };
+  const print = (patch: Partial<Edition>, continuous = false) =>
+    change({ print: { ...s.print, ...patch } }, continuous);
+  const undo = useCallback(
+    (redo = false) => {
+      const next = (redo ? future : past).current.pop();
+      if (next) {
+        end();
+        (redo ? past : future).current.push(s);
+        set(next);
+      }
+    },
+    [s],
+  );
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target;
+    try {
+      const { text, ...settings } = s;
+      localStorage.setItem("raster-settings", JSON.stringify(settings));
+      for (const [key, value] of Object.entries({
+        draft: text,
+        seed: s.seed,
+        ink: s.ink,
+        format: s.format,
+      }))
+        localStorage.setItem("raster-" + key, String(value));
+      const url = new URL(location.href);
+      for (const key of ["seed", "format", "ink"]) url.searchParams.delete(key);
       if (
-        target instanceof HTMLElement &&
-        (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)
+        !s.grid &&
+        !s.texture &&
+        s.stock == null &&
+        s.paletteSeed == null &&
+        !Object.keys(s.print ?? {}).length
       ) {
+        if (s.seed !== DEFAULT_SEED || s.ink)
+          url.searchParams.set("seed", String(s.seed));
+        if (s.ink) url.searchParams.set("ink", String(s.ink));
+        if (s.format !== "portrait") url.searchParams.set("format", s.format);
+      }
+      history.replaceState(null, "", url);
+    } catch {
+      /* Editing also works with browser storage disabled. */
+    }
+  }, [s]);
+  const roll = useCallback(
+    (seed: number): Draft => {
+      const print: Partial<Edition> = {};
+      if (locks.includes("Graphic"))
+        Object.assign(print, {
+          family: e.family,
+          density: e.density,
+          variant: e.variant,
+          rotation: e.rotation,
+          zoom: e.zoom,
+        });
+      if (locks.includes("Layout")) print.layout = e.layout;
+      if (locks.includes("Type")) print.style = e.style;
+      return {
+        text: s.text,
+        seed,
+        format: s.format,
+        print,
+        ink: 0,
+        texture: s.texture,
+        grid: locks.includes("Grid") ? d.spec : undefined,
+        stock: undefined,
+        paletteSeed: undefined,
+        ...(locks.includes("Palette")
+          ? { paletteSeed: s.paletteSeed ?? s.seed, ink: s.ink, stock: s.stock }
+          : {}),
+      };
+    },
+    [s, e, d, locks],
+  );
+  const randomize = useCallback(() => change(roll(random())), [change, roll]);
+  const colors = useCallback(
+    () => change({ stock: undefined, ink: s.ink + 1, paletteSeed: undefined }),
+    [s.ink, change],
+  );
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenu(false);
+        setFocus(false);
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.matches("input,textarea,select")
+      )
         return;
-      }
-      if (event.key.toLowerCase() === "r" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if ((event.metaKey || event.ctrlKey) && event.key === "z") {
         event.preventDefault();
-        randomize();
+        undo(event.shiftKey);
       }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() === "r") randomize();
       if (event.key === " " && event.target === document.body) {
         event.preventDefault();
-        recolor();
+        colors();
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
-        event.preventDefault();
-        undo();
-      }
+      if (event.key.toLowerCase() === "g") showGrid((v) => !v);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [randomize, undo, recolor]);
-
-  const copy = useMemo(() => structureText(draft, seed), [draft, seed]);
-  const design = useMemo(
-    () => composeDesign(seed, gridOverride ?? undefined, ink, format),
-    [seed, gridOverride, ink, format],
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [randomize, undo, colors]);
+  const variants = useMemo(
+    () =>
+      [375, 231, 713, 675, 909, 303].map((seed, i) => {
+        const next = roll((seed + batch) >>> 0);
+        if (!batch) {
+          if (!locks.includes("Palette")) next.stock = [1, 2, 3, 5, 7, 4][i];
+          if (!locks.includes("Graphic"))
+            next.print = {
+              ...next.print,
+              family: FAMILIES[[5, 4, 3, 9, 2, 1][i]],
+              rotation: 0,
+              zoom: 100,
+            };
+          if (!locks.includes("Layout"))
+            next.print = {
+              ...next.print,
+              layout: LAYOUT_NAMES[[1, 2, 0, 8, 6, 11][i]],
+            };
+        }
+        const design = compose(next);
+        return {
+          next,
+          svg: posterSvg(design, structureText(next.text, next.seed)),
+        };
+      }),
+    [batch, roll, locks],
   );
-  const counted = measure(draft);
-
-  async function savePng() {
-    const node = sheetRef.current;
-    if (!node) return;
-    setSaving(true);
-    setExportError("");
+  const exportFile = async (kind: string) => {
+    setMenu(false);
+    setError("");
+    const name = "raster-" + d.job.toLowerCase();
+    if (kind === "Print") {
+      window.print();
+      return;
+    }
+    if (kind === "Save SVG") {
+      vector(posterSvg(d, copy), name);
+      setTimeout(() => vector(gridSvg(d), name + "-grid"), 250);
+      return;
+    }
+    if (!sheet.current) return;
+    setBusy(true);
     try {
       const { toPng } = await import("html-to-image");
-      const url = await toPng(node, {
-        pixelRatio: 2,
-        cacheBust: true,
-        backgroundColor: design.palette.paper,
-        width: design.composition.geom.width,
-        height: design.composition.geom.height,
-      });
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `raster-${design.job.toLowerCase()}.png`;
-      link.click();
+      download(
+        await toPng(sheet.current, {
+          pixelRatio: 2,
+          skipFonts: true,
+          style: { animation: "none" },
+          filter: (node) =>
+            !(node instanceof Element && node.hasAttribute("data-grid")),
+        }),
+        name + ".png",
+      );
     } catch {
-      setExportError("The PNG could not be written. Print still sends the sheet to paper.");
+      setError("Could not save PNG. Try SVG or print.");
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
+  };
+  function pin(name: string) {
+    const on = locks.includes(name);
+    const Icon = on ? LockKeyhole : LockKeyholeOpen;
+    return (
+      <button
+        title={
+          (on ? "Unlock " : "Lock ") + name.toLowerCase() + " during randomize"
+        }
+        aria-pressed={on}
+        onClick={() =>
+          lock(on ? locks.filter((x) => x !== name) : [...locks, name])
+        }
+      >
+        <Icon />
+      </button>
+    );
   }
-
-  function saveSvg() {
-    setExportError("");
-    try {
-      const job = design.job.toLowerCase();
-      downloadSvg(posterSvg(design, copy), `raster-${job}.svg`);
-      window.setTimeout(() => downloadSvg(gridSvg(design), `raster-${job}-grid.svg`), 250);
-    } catch {
-      setExportError("The SVG could not be written.");
-    }
-  }
-
-  function downloadSvg(svg: string, filename: string) {
-    const blob = new Blob([svg], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  const control =
-    "h-11 rounded-none border-[#161616] bg-[#F4F1EA] px-3 text-[13px] font-medium text-[#161616] hover:bg-[#161616] hover:text-[#F4F1EA]";
-
+  const select = (
+    label: string,
+    options: readonly string[],
+    value: string,
+    pick: (value: string) => void,
+  ) => (
+    <label className="select">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => pick(event.target.value)}
+      >
+        {options.map((item) => (
+          <option key={item}>{item}</option>
+        ))}
+      </select>
+      <ChevronDown />
+    </label>
+  );
+  const slider = (
+    name: string,
+    key: "density" | "rotation" | "zoom",
+    min: number,
+    max: number,
+    suffix: string,
+  ) => (
+    <label className="range">
+      {name}
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={e[key]}
+        onChange={(event) => print({ [key]: +event.target.value }, true)}
+        onBlur={end}
+        onPointerUp={end}
+        onKeyUp={end}
+        style={{
+          background: `linear-gradient(to right,#191919 ${(100 * (e[key] - min)) / (max - min)}%,#dfdfdb 0)`,
+        }}
+      />
+      <span>
+        {e[key]}
+        {suffix}
+      </span>
+    </label>
+  );
   return (
-    <div className="studio flex min-h-dvh flex-col bg-[#D4CFC5] text-[#161616] lg:grid lg:h-dvh lg:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="no-print order-2 flex flex-col bg-[#F4F1EA] lg:order-1 lg:overflow-y-auto lg:border-r lg:border-[#161616]">
-        <div className="h-2 bg-[#E30613]" />
-        <div className="flex flex-1 flex-col gap-6 px-5 py-5 sm:px-6">
-          <header>
-            <div className="flex items-center gap-3">
-              <span className="h-3.5 w-3.5 bg-[#161616]" />
-              <span className="h-3.5 w-3.5 rounded-full bg-[#E30613]" />
-              <p className="text-[28px] leading-none font-semibold">Raster</p>
-            </div>
-            <p className="mt-3 text-[13px]">International typographic style</p>
-            <p className="mt-3 max-w-[36ch] text-[14px] leading-snug">
-              Paste any writing. Raster reduces it to a hierarchy and locks that hierarchy to a modular grid.
-            </p>
-          </header>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" className={cn(control, "col-span-2 h-12 bg-[#161616] text-[#F4F1EA] hover:bg-[#E30613]")} onClick={randomize}>
-              <span className="mr-2 h-2.5 w-2.5 bg-[#E30613]" />
-              Randomize
-              <span className="ml-auto text-[11px] opacity-70">R</span>
-            </Button>
-            <Button type="button" variant="outline" className={control} onClick={undo} disabled={!canUndo}>
-              Undo
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              aria-pressed={revealGrid}
-              className={cn(control, revealGrid && "bg-[#161616] text-[#F4F1EA]")}
-              onClick={() => setRevealGrid((value) => !value)}
-            >
-              {revealGrid ? "Hide grid" : "Show grid"}
-            </Button>
-            <Button type="button" variant="outline" className={control} onClick={() => void savePng()} disabled={saving}>
-              {saving ? "Saving" : "Save PNG"}
-            </Button>
-            <Button type="button" variant="outline" className={control} onClick={saveSvg}>
-              Save SVG
-            </Button>
-            <Button type="button" variant="outline" className={control} onClick={() => window.print()}>
-              Print
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className={control}
-              onClick={() => {
-                remember();
-                editing.current = false;
-                writeText("");
-              }}
-            >
-              Clear
-            </Button>
-          </div>
-          <div>
-            <p className="text-[13px] font-medium">Format</p>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {(Object.keys(FORMATS) as SheetFormat[]).map((option) => (
-                <Button
-                  key={option}
-                  type="button"
-                  variant="outline"
-                  aria-pressed={format === option}
-                  className={`h-8 rounded-none border-[#161616] px-2 text-[13px] ${format === option ? "bg-[#161616] text-[#F4F1EA]" : "bg-[#F4F1EA]"}`}
-                  onClick={() => {
-                    if (option === format) return;
-                    remember();
-                    writeFormat(option);
-                    if (gridOverride) {
-                      setGridOverride({
-                        ...gridOverride,
-                        format: option,
-                        margins: marginsFromScheme(gridOverride.margins?.scheme ?? design.spec.margins.scheme, option),
-                      });
-                    }
-                  }}
-                >
-                  {FORMATS[option].name}
-                </Button>
-              ))}
-            </div>
-            <p className="mt-2 text-[12px] text-[#5c564c]">
-              {FORMATS[format].width} × {FORMATS[format].height}
-              {format === "square" ? " · cover" : ""}
-            </p>
-          </div>
-          <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[13px] font-medium">Palette</p>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-8 rounded-none border-[#161616] bg-[#F4F1EA] px-2 text-[13px]"
-                onClick={recolor}
-              >
-                New colors
-              </Button>
-            </div>
-            <div className="mt-2 flex gap-1" role="img" aria-label={design.palette.name}>
-              {design.palette.swatches.map((swatch, index) => (
-                <span key={`${swatch}-${index}`} className="h-8 flex-1 border border-[#161616]" style={{ background: swatch }} />
-              ))}
-            </div>
-            <p className="mt-2 text-[12px] text-[#5c564c]">{design.palette.name}</p>
-          </div>
-          {exportError ? (
-            <p role="alert" className="text-[13px] leading-snug">
-              {exportError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <Label htmlFor="source" className="text-[13px]">
-                Source
-              </Label>
-              <p className="text-[13px] text-[#5c564c]">
-                {counted.count} {counted.unit}
-              </p>
-            </div>
-            <Textarea
-              id="source"
-              value={draft}
-              onChange={(event) => {
-                if (!editing.current) {
-                  remember();
-                  editing.current = true;
-                }
-                writeText(event.target.value);
-              }}
-              onBlur={() => {
-                editing.current = false;
-              }}
-              rows={8}
-              placeholder="A paragraph, a set of notes, a list, or a rough thought."
-              className="min-h-44 rounded-none border-[#161616] bg-[#F7F4EC] px-3 py-3 text-[15px] leading-relaxed text-[#161616] placeholder:text-[#8a8478]"
+    <div className={"workbench" + (focus ? " focus" : "")}>
+      <header className="mast no-print">
+        <div className="brand">
+          <svg width="29" height="29" viewBox="0 0 30 30" aria-hidden>
+            {[0, 10, 20].map((x) => (
+              <path
+                key={x}
+                d={`M${x} 0h9v30h-9z`}
+                transform="skewX(-18) translate(10) scale(.69 1)"
+                fill="#f4321b"
+              />
+            ))}
+          </svg>
+          Raster
+        </div>
+        <span className="subtitle">Swiss Poster Generator</span>
+        <div className="actions">
+          <button
+            title="Undo"
+            disabled={!past.current.length}
+            onClick={() => undo()}
+          >
+            <Undo2 />
+          </button>
+          <button
+            title="Redo"
+            disabled={!future.current.length}
+            onClick={() => undo(true)}
+          >
+            <Redo2 />
+          </button>
+        </div>
+        <button
+          className="export"
+          disabled={busy}
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <Download />
+          {busy ? "Saving…" : "Export"}
+          <ChevronDown />
+        </button>
+        {menu && (
+          <>
+            <button
+              aria-label="Close export"
+              className="shield"
+              onClick={() => setMenu(false)}
             />
-            <p className="text-[13px] leading-snug text-[#3f3c38]">
-              {copy.mode === "empty"
-                ? "A specimen is on the sheet. Paste text, or load a sample, and the sheet is reset in levels."
-                : copy.truncated
-                  ? "The first 12,000 characters are on the sheet."
-                  : "Levels on the sheet: kicker, headline, deck, numbered sections, pull, margin."}
-            </p>
-          </div>
-
-          <div>
-            <p className="text-[13px]">Samples</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {SAMPLES.map((sample) => (
-                <Button
-                  key={sample.id}
-                  type="button"
-                  variant="outline"
-                  className={cn(control, "h-9 px-3")}
-                  onClick={() => {
-                    remember();
-                    editing.current = false;
-                    setGridOverride(null);
-                    writeText(sample.text);
-                    writeSeed(randomSeed());
-                    writeInk(0);
-                  }}
-                >
-                  {sample.label}
-                </Button>
+            <div className="dropdown">
+              {["Save PNG", "Save SVG", "Print"].map((kind) => (
+                <button key={kind} onClick={() => void exportFile(kind)}>
+                  {kind}
+                  <small>
+                    {kind === "Save PNG"
+                      ? "2×"
+                      : kind === "Save SVG"
+                        ? "+ grid"
+                        : "⌘P"}
+                  </small>
+                </button>
               ))}
             </div>
-          </div>
-
-          <section aria-label="Hierarchy">
-            <h2 className="text-[13px] font-medium">Hierarchy</h2>
-            <ol className="mt-3 flex list-none flex-col">
-              <Level n="01" label="Kicker" value={showKicker(copy.kicker)} />
-              <Level n="02" label="Headline" value={showHeadline(copy.headline)} />
-              <Level n="03" label="Deck" value={copy.deck || "—"} />
-              <li className="grid grid-cols-[36px_1fr] gap-3 border-t border-[#161616] py-2">
-                <span className="text-[13px]">04</span>
-                <div>
-                  <p className="text-[12px] text-[#5c564c]">Sections</p>
-                  <ol className="mt-2 flex list-none flex-col gap-2">
-                    {copy.sections.map((section) => (
-                      <li key={section.n}>
-                        <p className="text-[13px] font-medium">
-                          {section.n} {showHeading(section.heading)}
-                        </p>
-                        {section.body ? <p className="text-[13px] leading-snug text-[#3f3c38]">{section.body}</p> : null}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              </li>
-              <Level n="05" label="Pull" value={copy.pull || "—"} />
-              <Level n="06" label="Margin" value={copy.keywords.join(" · ") || "—"} />
-            </ol>
-          </section>
-
-          <section aria-label="System">
-            <h2 className="text-[13px] font-medium">Grid</h2>
-            <div className="mt-3 flex flex-col gap-3">
-              <Choice
-                label="Columns"
-                value={design.spec.columns}
-                options={COLUMN_OPTIONS}
-                onPick={(columns) => {
-                  remember();
-                  setGridOverride({ ...design.spec, columns });
-                }}
-              />
-              <Choice
-                label="Rows"
-                value={design.spec.rows}
-                options={ROW_OPTIONS}
-                onPick={(rows) => {
-                  remember();
-                  setGridOverride({ ...design.spec, rows });
-                }}
-              />
-              <Choice
-                label="Gap"
-                value={design.spec.gutter}
-                options={GUTTER_OPTIONS}
-                onPick={(gutter) => {
-                  remember();
-                  setGridOverride({ ...design.spec, gutter });
-                }}
-              />
-            </div>
-            <div className="mt-3">
-              <p className="text-[12px] text-[#5c564c]">Margins</p>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {(Object.keys(MARGIN_SCHEMES) as MarginScheme[]).map((scheme) => (
-                  <Button
-                    key={scheme}
-                    type="button"
-                    variant="outline"
-                    aria-pressed={design.spec.margins.scheme === scheme}
-                    className={`h-8 rounded-none border-[#161616] px-2 text-[13px] ${design.spec.margins.scheme === scheme ? "bg-[#161616] text-[#F4F1EA]" : "bg-[#F4F1EA]"}`}
-                    onClick={() => {
-                      remember();
-                      setGridOverride({ ...design.spec, margins: marginsFromScheme(scheme) });
-                    }}
+          </>
+        )}
+        {error && (
+          <button className="dropdown" onClick={() => setError("")}>
+            {error}
+          </button>
+        )}
+      </header>
+      <aside className="controls no-print">
+        <nav>
+          {["Design", "Text", "Grid"].map((t) => (
+            <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
+              {t}
+            </button>
+          ))}
+        </nav>
+        <div className="panel">
+          <button className="random" onClick={randomize}>
+            <Shuffle />
+            Randomize<kbd>R</kbd>
+          </button>
+          {tab === "Design" ? (
+            <>
+              <section>
+                <h2>
+                  Graphic <span>{e.family}</span>
+                  {pin("Graphic")}
+                  <button
+                    title="Vary graphic"
+                    onClick={() =>
+                      print({
+                        variant: random(),
+                        rotation: random() % 360,
+                        density: 5 + (random() % 18),
+                      })
+                    }
                   >
-                    {MARGIN_SCHEMES[scheme].name}
-                  </Button>
-                ))}
-              </div>
-              <p className="mt-2 text-[12px] text-[#5c564c]">
-                Left {design.spec.margins.left} · head {design.spec.margins.top} · right {design.spec.margins.right} · foot {design.spec.margins.bottom}
-              </p>
-            </div>
-            <p className="mt-2 text-[12px] text-[#5c564c]">{design.grid}</p>
-            <p className="text-[12px] text-[#5c564c]">{design.division}</p>
-          </section>
-
-          <section aria-label="System">
-            <h2 className="text-[13px] font-medium">Sheet</h2>
-            <dl className="mt-3 grid grid-cols-[88px_1fr] gap-y-1 text-[13px]">
-              <dt className="text-[#5c564c]">Layout</dt>
-              <dd>{design.layoutName}</dd>
-              <dt className="text-[#5c564c]">Ink</dt>
-              <dd>{design.palette.name}</dd>
-              <dt className="text-[#5c564c]">Figures</dt>
-              <dd>{graphicSummary(design.graphics) || "Type"}</dd>
-              <dt className="text-[#5c564c]">Type</dt>
-              <dd>{typePlayName(design.typePlay)}</dd>
-              <dt className="text-[#5c564c]">Texture</dt>
-              <dd>{textureName(design.texture)}</dd>
-              <dt className="text-[#5c564c]">Setting</dt>
-              <dd>{design.treatment}</dd>
-              <dt className="text-[#5c564c]">Job</dt>
-              <dd>{design.job}</dd>
-            </dl>
-          </section>
-
-          <p className="mt-auto pt-2 text-[12px] leading-relaxed text-[#5c564c]">
-            The text stays in this browser. Nothing is uploaded.
-          </p>
+                    <Dices />
+                  </button>
+                </h2>
+                <div className="plates">
+                  {FAMILIES.map((family, i) => (
+                    <button
+                      key={family}
+                      title={family}
+                      aria-pressed={e.family === family}
+                      onClick={() => print({ family })}
+                    >
+                      <svg
+                        viewBox="0 0 100 100"
+                        dangerouslySetInnerHTML={{ __html: thumbnails[i] }}
+                      />
+                    </button>
+                  ))}
+                </div>
+                {slider("Density", "density", 4, 26, "")}
+                {slider("Rotation", "rotation", 0, 360, "°")}
+                {slider("Scale", "zoom", 60, 180, "%")}
+              </section>
+              <section className="pairs">
+                <div>
+                  <h2>Layout{pin("Layout")}</h2>
+                  {select("Layout", LAYOUT_NAMES, e.layout, (layout) =>
+                    print({ layout: layout as Edition["layout"] }),
+                  )}
+                </div>
+                <div>
+                  <h2>Type{pin("Type")}</h2>
+                  {select("Type", STYLES, e.style, (style) =>
+                    print({ style: style as Edition["style"] }),
+                  )}
+                </div>
+              </section>
+              <section>
+                <h2>
+                  Palette<span>{d.palette.name}</span>
+                  {pin("Palette")}
+                  <button title="New colors" onClick={colors}>
+                    <RefreshCw />
+                  </button>
+                </h2>
+                <div className="swatch">
+                  {d.palette.swatches.map((color, i) => (
+                    <span key={i} title={color} style={{ background: color }} />
+                  ))}
+                </div>
+                <div className="stocks">
+                  {STOCKS.map(([name, paper, accent, ink], i) => (
+                    <button
+                      key={name}
+                      title={name}
+                      onClick={() =>
+                        change({ stock: i, paletteSeed: undefined })
+                      }
+                      aria-pressed={d.palette.name === name}
+                      style={{
+                        background: `linear-gradient(120deg,${paper} 33%,${accent} 33% 67%,${ink} 67%)`,
+                      }}
+                    />
+                  ))}
+                </div>
+              </section>
+              <section className="pairs">
+                <h2>Texture</h2>
+                {select(
+                  "Texture",
+                  ["Fiber", "Halftone", "Flat"],
+                  d.texture === "fiber"
+                    ? "Fiber"
+                    : d.texture === "none"
+                      ? "Flat"
+                      : "Halftone",
+                  (v) =>
+                    change({
+                      texture:
+                        v === "Flat"
+                          ? "none"
+                          : v === "Fiber"
+                            ? "fiber"
+                            : "halftone",
+                    }),
+                )}
+              </section>
+            </>
+          ) : tab === "Text" ? (
+            <>
+              <section>
+                <h2>
+                  Source{" "}
+                  <span>
+                    {copy.words} {copy.unit}
+                  </span>
+                  <button onClick={() => change({ text: "" })}>Clear</button>
+                </h2>
+                <textarea
+                  aria-label="Source"
+                  value={s.text}
+                  placeholder="Paste your text here"
+                  onChange={(event) =>
+                    change({ text: event.target.value }, true)
+                  }
+                  onBlur={end}
+                />
+                <p>
+                  Use # for the headline and ## for section headings. Prose is
+                  summarized locally.
+                  {copy.truncated ? " Using the first 12,000 characters." : ""}
+                </p>
+              </section>
+              <section>
+                <h2>Samples</h2>
+                <div className="choices">
+                  {samples.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => change({ text: item.text })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <section>
+                <h2>Hierarchy</h2>
+                {[
+                  copy.kicker,
+                  copy.headline,
+                  copy.deck,
+                  ...copy.sections.map((x) => x.heading + " " + x.body),
+                  copy.pull,
+                  copy.keywords.join(" · "),
+                ]
+                  .filter(Boolean)
+                  .map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
+              </section>
+            </>
+          ) : (
+            <>
+              <section>
+                <h2>
+                  Grid {pin("Grid")}
+                  <button
+                    title="Reset grid"
+                    onClick={() => change({ grid: undefined })}
+                  >
+                    <RotateCcw />
+                  </button>
+                </h2>
+                <button className="outline" onClick={() => showGrid(!grid)}>
+                  {grid ? "Hide grid" : "Show grid"}
+                </button>
+              </section>
+              {(["columns", "rows", "gutter"] as const).map((key, i) => (
+                <section key={key}>
+                  <h2>{["Columns", "Rows", "Gap"][i]}</h2>
+                  <div className="choices">
+                    {[COLUMN_OPTIONS, ROW_OPTIONS, GUTTER_OPTIONS][i].map(
+                      (n) => (
+                        <button
+                          key={n}
+                          aria-pressed={d.spec[key] === n}
+                          onClick={() =>
+                            change({ grid: { ...d.spec, [key]: n } })
+                          }
+                        >
+                          {n}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </section>
+              ))}
+              <section>
+                <h2>Margins</h2>
+                {select(
+                  "Margins",
+                  Object.values(MARGIN_SCHEMES).map((m) => m.name),
+                  MARGIN_SCHEMES[d.spec.margins.scheme].name,
+                  (label) =>
+                    change({
+                      grid: {
+                        ...d.spec,
+                        margins: marginsFromScheme(
+                          Object.keys(MARGIN_SCHEMES).find(
+                            (key) =>
+                              MARGIN_SCHEMES[key as MarginScheme].name ===
+                              label,
+                          ) as MarginScheme,
+                        ),
+                      },
+                    }),
+                )}
+                <p>{d.grid}</p>
+              </section>
+            </>
+          )}
         </div>
       </aside>
-
-      <main className="order-1 flex min-h-0 flex-col lg:order-2 lg:h-dvh">
-        <div className="no-print flex items-center justify-between gap-3 px-4 pt-3 text-[12px] sm:px-6">
-          <span>Proof</span>
-          <span className="truncate">
-            {FORMATS[format].name} · {design.layoutName} · {design.palette.name}
+      <main className="stage">
+        <div className="tools no-print">
+          <div className="formats">
+            {FORMAT_IDS.map((format, i) => {
+              const Icon = formats[i];
+              return (
+                <button
+                  key={format}
+                  title={FORMATS[format].name}
+                  aria-pressed={format === s.format}
+                  onClick={() => change({ format })}
+                >
+                  <Icon />
+                  {format === s.format && FORMATS[format].name}
+                </button>
+              );
+            })}
+          </div>
+          <span>
+            {FORMATS[s.format].width} × {FORMATS[s.format].height}
           </span>
-          <span>{design.job}</span>
+          <button
+            aria-pressed={grid}
+            title="Toggle grid (G)"
+            onClick={() => showGrid(!grid)}
+          >
+            <Grid3X3 />
+            Grid
+          </button>
+          <button
+            title={focus ? "Exit focus" : "Focus"}
+            onClick={() => setFocus(!focus)}
+          >
+            {focus ? <Minimize /> : <Maximize />}
+          </button>
         </div>
-        <div className="h-[62dvh] min-h-0 px-3 py-3 sm:px-6 lg:h-auto lg:flex-1">
+        <div className="proof">
           <PosterFrame
+            design={d}
             copy={copy}
-            design={design}
-            revealGrid={revealGrid}
-            sheetRef={sheetRef}
+            revealGrid={grid}
+            sheetRef={sheet}
           />
         </div>
-        <p className="sr-only" aria-live="polite">
-          {design.layoutName}, {design.palette.name}. Headline: {copy.headline}
-        </p>
+        <footer className="no-print">
+          <span>{d.job}</span>
+          <span>
+            {d.spec.columns} × {d.spec.rows} grid
+          </span>
+        </footer>
       </main>
+      <aside className="series no-print">
+        <h2>
+          Variations
+          <button title="New variations" onClick={() => setBatch(random())}>
+            <RefreshCw />
+          </button>
+        </h2>
+        <div>
+          {variants.map(({ next, svg }, i) => (
+            <button
+              key={i}
+              title={"Use variation " + (i + 1)}
+              aria-pressed={next.seed === s.seed}
+              onClick={() => change(next)}
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          ))}
+        </div>
+      </aside>
     </div>
-  );
-}
-
-function Choice<T extends number>({
-  label,
-  value,
-  options,
-  onPick,
-}: {
-  label: string;
-  value: T;
-  options: readonly T[];
-  onPick: (option: T) => void;
-}) {
-  return (
-    <div>
-      <p className="text-[12px] text-[#5c564c]">{label}</p>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {options.map((option) => (
-          <Button
-            key={option}
-            type="button"
-            variant="outline"
-            aria-pressed={option === value}
-            className={`h-8 rounded-none border-[#161616] px-2 text-[13px] ${option === value ? "bg-[#161616] text-[#F4F1EA]" : "bg-[#F4F1EA]"}`}
-            onClick={() => onPick(option)}
-          >
-            {option}
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Level({ n, label, value }: { n: string; label: string; value: string }) {
-  return (
-    <li className="grid grid-cols-[36px_1fr] gap-3 border-t border-[#161616] py-2">
-      <span className="text-[13px]">{n}</span>
-      <div className="min-w-0">
-        <p className="text-[12px] text-[#5c564c]">{label}</p>
-        <p className="text-[14px] leading-snug">{value}</p>
-      </div>
-    </li>
   );
 }

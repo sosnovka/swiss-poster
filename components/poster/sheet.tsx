@@ -60,7 +60,7 @@ export function PosterFrame({
               ref={sheetRef}
               data-testid="poster"
               data-seed={design.seed}
-              data-layout={design.layout}
+              data-layout={design.edition.layout}
               key={`${design.seed}-${width}x${height}`}
               className="poster-sheet is-in relative"
               style={{

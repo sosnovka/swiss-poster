@@ -1,27 +1,17 @@
 # Raster
 
-Raster turns any writing into a short hierarchy and sets it as a Swiss International Style poster.
+[Open the public studio](https://sosnovka.github.io/swiss-poster/)
 
-Paste text. The sheet is built as a kicker, a headline, a deck, numbered sections, a pull line, and a margin. **Randomize** composes a new grid, palette, texture, and a few shapes. When there is more than one shape, they differ in size and sit at opposite ends of the field. It can also choose a different edit of the same text. **Format** switches the sheet among portrait, square, and landscape. Square is the cover size, for a record sleeve or an album thumbnail. **New colors** deals another five-swatch harmony — analogous, complement, triad, split, or mono — without moving the grid. **Save SVG** writes two files: the poster, and the construction grid on its own, both the same size, so a vector editor can overlay them. Headlines can stack, change scale, or pick out one word in a second ink.
+Compose Swiss posters from writing in your browser. Choose one of 16 vector graphics, adjust its density, angle and scale, and set the text in 14 modular layouts. Six previews show alternative posters. Lock individual settings to carry them through Randomize.
 
-The posters follow the public discipline of the International Typographic Style: a modular grid, one grotesque, flush-left type, flat ink, primary color, and geometry that sits on the grid — circle, arc, bar, square, quarter-circle. Müller-Brockmann’s grid systems and the later Swiss poster tradition are the standard for that discipline.
+The Text tab accepts plain writing or Markdown. Use a single # heading for an exact headline and ## headings for sections. Prose is summarized locally. Each layout selects supporting copy to fit its space. Echo crops a second impression of the initial while keeping the reading copy intact.
 
-## Run
+Use **R** to randomize, **Space** to change colors, **G** for the construction grid, and **Cmd/Ctrl Z** to undo. The draft stays in local browser storage.
 
-```bash
-npm install
-npm run dev
-```
+Save PNG renders the textured sheet at double resolution. Save SVG downloads editable vector artwork and a separate grid. Allow multiple downloads if the browser asks. SVG uses Helvetica with Arial fallback and leaves out the surface texture.
 
-The dev server listens on port 3847.
+## Development
 
-```bash
-npm test
-npm run lint
-```
+Run `npm ci` and `npm run dev`, then open http://127.0.0.1:3847. Run `npm test` and `npm run lint` to check changes.
 
-Save PNG and Print are in the job ticket. Text stays in the browser.
-
-## How the edit works
-
-Summaries are extractive. Lines are chosen and trimmed from the text you paste. They are not rewritten by a language model. Markdown headings and bullet lists are kept as the hierarchy when you already structured the note.
+For GitHub Pages, run `PAGES_BUILD=1 npm run build`. Publish the contents of `out/` including an empty `.nojekyll` file on the `gh-pages` branch.
