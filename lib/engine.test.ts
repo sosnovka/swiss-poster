@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { FORMAT_IDS } from "./sheet";
 import { PHI } from "./grid";
 import { ARCHETYPES, TREATMENTS, overlaps, textZones } from "./engine";
 import { composeDesign } from "./design";
 
 describe("composition engine", () => {
+  it("rolls only six or twelve columns and respects manual grids", () => {
+    for (const format of FORMAT_IDS) {
+      const seen = new Set<number>();
+      for (let seed = 1; seed <= 100; seed++) {
+        seen.add(composeDesign(seed, undefined, 0, format).spec.columns);
+      }
+      assert.deepEqual(seen, new Set([6, 12]));
+      for (const columns of [3, 4, 8]) {
+        assert.equal(composeDesign(42, { columns }, 0, format).spec.columns, columns);
+      }
+    }
+  });
+
   it("keeps text zones off one another", () => {
     const problems: string[] = [];
     for (let seed = 1; seed <= 240; seed += 1) {

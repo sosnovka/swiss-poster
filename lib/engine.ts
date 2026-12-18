@@ -346,7 +346,8 @@ export function buildComposition(
 }
 
 export function randomSpec(rand: () => number, format: GridSpec["format"] = "portrait"): GridSpec {
-  const columns = [4, 6, 8, 12][Math.floor(rand() * 4)] ?? 8;
+  // Both automatic grids divide cleanly into halves and thirds.
+  const columns = rand() < 0.5 ? 6 : 12;
   const scheme = MARGIN_SCHEMES_FOR_ROLL[Math.floor(rand() * MARGIN_SCHEMES_FOR_ROLL.length)] ?? "classic";
   const gutterRatio = GUTTER_RATIOS[Math.floor(rand() * GUTTER_RATIOS.length)] ?? 1 / 4;
   const moduleShape = MODULES[Math.floor(rand() * MODULES.length)] ?? "square";
